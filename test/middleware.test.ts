@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { onRequest } from "../functions/api/_middleware";
 
 const call = (next: () => Promise<Response>) =>
@@ -28,9 +28,13 @@ describe("/api middleware", () => {
   });
 
   it("a throw from next() gives a 500 with the headers and no error text", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await call(async () => {
       throw new Error("secret stack text");
     });
+    expect(spy).toHaveBeenCalledWith("api middleware failure", "Error");
+    expect(JSON.stringify(spy.mock.calls)).not.toContain("secret");
+    spy.mockRestore();
     expect(res.status).toBe(500);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");

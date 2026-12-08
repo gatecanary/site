@@ -341,6 +341,7 @@ describe("handleSignup: abuse limits (M2)", () => {
     const fourth = setup([CONTACT(true), SENT]);
     expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }, "10.0.1.9"), makeEnv(), fourth.deps), "/thanks");
     expect(mails(fourth.mock)).toBe(0);
+    expect(fourth.sleeps).toEqual([1500]);
     nowMs += 86_400_000;
     const fifth = setup([CONTACT(true), SENT]);
     expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }, "10.0.1.10"), makeEnv(), fifth.deps), "/thanks");

@@ -7,7 +7,9 @@ export const onRequest: PagesFunction<Env> = async ({ next }) => {
   let res: Response;
   try {
     res = await next();
-  } catch {
+  } catch (error) {
+    // Label and error name only: never the message or request data.
+    console.error("api middleware failure", error instanceof Error ? error.name : "unknown");
     res = new Response("Internal Server Error", { status: 500 });
   }
   const out = new Response(res.body, res);
