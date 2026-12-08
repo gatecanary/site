@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { allow, hashKey } from "../src/throttle";
+import { describe, expect, it, vi } from "vitest";
+import { allow, hashKey, release, reserve } from "../src/throttle";
 import { createFakeKV } from "./fakes";
 
 const SECRET = btoa("0123456789abcdef0123456789abcdef");
@@ -27,7 +27,10 @@ describe("allow", () => {
   it("allows up to the limit, then blocks", async () => {
     const kv = createFakeKV();
     const results = [];
-    for (let i = 0; i < 7; i++) results.push(await allow(kv, "ip", 5, 600, kv.now));
+    for (let i = 0; i < 7; i++) {
+      results.push(await allow(kv, "ip", 5, 600, kv.now));
+      kv.advance(1); // real KV allows 1 write per second per key
+    }
     expect(results).toEqual([true, true, true, true, true, false, false]);
   });
 
@@ -80,6 +83,7 @@ describe("allow", () => {
   it("a new window starts even when KV still holds the old entry (clock vs. KV expiry skew)", async () => {
     const kv = createFakeKV();
     await allow(kv, "k", 1, 600, 0);
+    kv.advance(1);
     // KV entry is still there (fake clock did not move) but nowSec is past windowEnd
     expect(await allow(kv, "k", 1, 600, 600)).toBe(true);
   });
@@ -95,17 +99,26 @@ describe("allow", () => {
     expect(await allow(kv, "k", 1, 600, kv.now)).toBe(true);
   });
 
-  it("writes the absolute window end with `expiration`, not a TTL", async () => {
+  it("writes a TTL relative to the write (window end − now), never an absolute time", async () => {
     const kv = createFakeKV();
     kv.advance(5000);
     const calls: unknown[] = [];
     const spy = { ...kv, get: kv.get, put: async (k: string, v: string, o?: unknown) => { calls.push(o); return kv.put(k, v, o as never); } } as unknown as typeof kv;
     await allow(spy, "k", 5, 600, 5000);
+    kv.advance(200);
     await allow(spy, "k", 5, 600, 5200);
-    expect(calls).toEqual([{ expiration: 5600 }, { expiration: 5600 }]);
+    expect(calls).toEqual([{ expirationTtl: 600 }, { expirationTtl: 400 }]);
   });
 
-  it("near the end of a window the KV expiry is pushed to now + 60, the window end stays", async () => {
+  it("a slow request (clock read long before the write) still writes a TTL KV accepts", async () => {
+    const kv = createFakeKV();
+    kv.advance(5000);
+    await allow(kv, "k", 5, 600, 5000); // windowEnd 5600
+    kv.advance(700); // the KV clock is past windowEnd; the request still uses its old nowSec 5590
+    expect(await allow(kv, "k", 5, 600, 5590)).toBe(true);
+  });
+
+  it("near the end of a window the KV expiry is pushed to 60 s, the window end stays", async () => {
     const kv = createFakeKV();
     kv.advance(5000);
     await allow(kv, "k", 5, 600, 5000); // windowEnd 5600
@@ -131,6 +144,7 @@ describe("allow", () => {
     async (stored) => {
       const kv = createFakeKV();
       await kv.put("k", stored, { expirationTtl: 600 });
+      kv.advance(1);
       expect(await allow(kv, "k", 1, 600, 0)).toBe(true);
       expect(JSON.parse((await kv.get("k")) as string)).toEqual({ count: 1, windowEnd: 600 });
       expect(await allow(kv, "k", 1, 600, 0)).toBe(false);
@@ -144,16 +158,100 @@ describe("allow", () => {
     await expect(allow(kv, "k", 1, 0, 0)).rejects.toThrow();
   });
 
-  it("propagates KV errors (callers map them to /error)", async () => {
-    const kv = createFakeKV();
-    const failing = { get: async () => null, put: async () => { throw new Error("KV PUT failed: 429"); } } as unknown as typeof kv;
-    await expect(allow(failing, "k", 1, 600, 0)).rejects.toThrow("429");
+  it("propagates KV errors other than the write rate limit (callers map them to /error)", async () => {
+    const failing = { get: async () => null, put: async () => { throw new Error("KV PUT failed: 500 Internal Error"); } } as unknown as KVNamespace;
+    await expect(allow(failing, "k", 1, 600, 0)).rejects.toThrow("500");
+  });
+
+  describe("a put that throws after a successful get", () => {
+    const refusing = (message: string) =>
+      ({ get: async () => null, put: async () => { throw new Error(message); } }) as unknown as KVNamespace;
+
+    it.each(["KV PUT failed: 429 Too Many Requests", "too many requests"])(
+      "the write rate limit (%j) blocks the call and logs a fixed label",
+      async (message) => {
+        const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+        expect(await allow(refusing(message), "k", 5, 600, 0)).toBe(false);
+        expect(spy.mock.calls).toEqual([["kv put refused", "Error"]]);
+        spy.mockRestore();
+      },
+    );
+
+    it("any other put error throws (fail closed)", async () => {
+      await expect(allow(refusing("KV PUT failed: 503 unavailable"), "k", 5, 600, 0)).rejects.toThrow("503");
+    });
+
+    it("a throwing get is never swallowed", async () => {
+      const failing = { get: async () => { throw new Error("KV down"); }, put: async () => {} } as unknown as KVNamespace;
+      await expect(allow(failing, "k", 5, 600, 0)).rejects.toThrow("KV down");
+    });
+
+    it("the fake KV throws on a second put to one key within 1 s, and not for another key or after 1 s", async () => {
+      const kv = createFakeKV();
+      await kv.put("k", "v", { expirationTtl: 60 });
+      await expect(kv.put("k", "v", { expirationTtl: 60 })).rejects.toThrow("429");
+      await kv.put("other", "v", { expirationTtl: 60 });
+      kv.advance(1);
+      await kv.put("k", "v", { expirationTtl: 60 });
+    });
   });
 
   it("keeps keys apart", async () => {
     const kv = createFakeKV();
     expect(await allow(kv, "a", 1, 600, kv.now)).toBe(true);
     expect(await allow(kv, "b", 1, 600, kv.now)).toBe(true);
+  });
+});
+
+describe("release", () => {
+  it("gives back exactly one call, not the whole window", async () => {
+    const kv = createFakeKV();
+    let end: number | null = null;
+    for (let i = 0; i < 3; i++) {
+      end = await reserve(kv, "day", 3, 86400, kv.now);
+      kv.advance(1);
+    }
+    expect(end).toBe(86400);
+    await release(kv, "day", kv.now, end as number);
+    expect(JSON.parse((await kv.get("day")) as string)).toEqual({ count: 2, windowEnd: 86400 });
+    kv.advance(1);
+    expect(await allow(kv, "day", 3, 86400, kv.now)).toBe(true);
+    kv.advance(1);
+    expect(await allow(kv, "day", 3, 86400, kv.now)).toBe(false);
+  });
+
+  it("never decrements a newer window (another request's reservation)", async () => {
+    const kv = createFakeKV();
+    kv.advance(599);
+    const a = await reserve(kv, "mail", 1, 600, 0); // A's window ends at 600
+    kv.advance(2); // t = 601: A's window is over
+    const b = await reserve(kv, "mail", 1, 600, 601); // B opens a new window
+    expect(b).toBe(1201);
+    kv.advance(3);
+    await release(kv, "mail", 604, a as number); // A rolls back late
+    expect(JSON.parse((await kv.get("mail")) as string)).toEqual({ count: 1, windowEnd: 1201 });
+  });
+
+  it("does nothing for a missing, expired or empty window", async () => {
+    const kv = createFakeKV();
+    await release(kv, "none", 0, 600);
+    expect(kv.puts).toBe(0);
+    const end = await reserve(kv, "k", 1, 600, 0);
+    kv.advance(600);
+    await release(kv, "k", 600, end as number);
+    expect(kv.puts).toBe(1);
+  });
+
+  it("reserve returns null when blocked", async () => {
+    const kv = createFakeKV();
+    expect(await reserve(kv, "k", 1, 600, 0)).toBe(600);
+    kv.advance(1);
+    expect(await reserve(kv, "k", 1, 600, 1)).toBeNull();
+  });
+
+  it("is best effort: KV errors are swallowed", async () => {
+    const failing = { get: async () => { throw new Error("KV down"); }, put: async () => {} } as unknown as KVNamespace;
+    await expect(release(failing, "k", 0, 600)).resolves.toBeUndefined();
   });
 });
 

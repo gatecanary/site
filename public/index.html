@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gatecanary: your CI is green. Can it fail?</title>
+<meta name="description" content="gatecanary plants one known bug per CI gate in a throwaway copy of your repo, runs each gate the way your CI runs it, and checks that the gate goes red. Join the paid beta waitlist.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><a class="brand" href="/">gatecanary</a></header>
+<main id="main">
+<h1>Your CI is green. Can it fail?</h1>
+<p class="lead">gatecanary plants one known bug per CI gate in a throwaway copy of your repo, runs each gate the way your CI runs it, and checks that the gate goes red.</p>
+<form class="signup" method="post" action="/api/waitlist">
+<div class="row">
+<div class="field">
+<label for="email">Work email</label>
+<input type="email" name="email" id="email" required autocomplete="email">
+</div>
+<button type="submit">Join the paid beta</button>
+</div>
+<div class="hp" aria-hidden="true">
+<label for="gc_hp">Leave this field empty</label>
+<input type="text" name="gc_hp" id="gc_hp" tabindex="-1" autocomplete="off">
+</div>
+</form>
+<p class="note">Double opt-in. No spam. Unsubscribe in one click. <a href="/privacy">Privacy</a></p>
+<h2>How it works</h2>
+<ol class="steps">
+<li><strong>Discover.</strong> Find the quality gates in your GitHub Actions workflows.</li>
+<li><strong>Plant.</strong> Add one known bug per gate.</li>
+<li><strong>Run.</strong> Run each gate the way your CI runs it.</li>
+<li><strong>Verdict.</strong> Each gate is caught, missed or masked.</li>
+</ol>
+<h2>Example result</h2>
+<p class="muted">An illustration of the output, not a statistic.</p>
+<section class="term" aria-label="Example result" tabindex="0">
+<p><span class="caught">✓ CAUGHT</span>  ci.yml#test   jest</p>
+<p><span class="missed">✗ MISSED</span>  ci.yml#lint   eslint  (warnings never fail)</p>
+<p><span class="masked">! MASKED</span>  ci.yml#types  tsc     (|| true)</p>
+</section>
+<p class="note">Caught: the gate went red. Missed: the gate stayed green. Masked: a check ran but its result is ignored.</p>
+<h2>Why now</h2>
+<p>AI agents can silence checks to get green. gatecanary shows whether your gates still bite. A linter such as actionlint reads your YAML. gatecanary breaks your code and checks whether each gate goes red.</p>
+<h2>Who it is for</h2>
+<p>Teams that own their CI and have no platform team. The first version is an alpha: it covers JS and TS gates in GitHub Actions.</p>
+<h2>The paid beta</h2>
+<p>The paid beta adds drift alerts: a message when a gate stops biting. The CLI will be free and open source (MIT).</p>
+<form class="signup" method="post" action="/api/waitlist">
+<div class="row">
+<div class="field">
+<label for="email-2">Work email</label>
+<input type="email" name="email" id="email-2" required autocomplete="email">
+</div>
+<button type="submit">Join the paid beta</button>
+</div>
+<div class="hp" aria-hidden="true">
+<label for="gc_hp-2">Leave this field empty</label>
+<input type="text" name="gc_hp" id="gc_hp-2" tabindex="-1" autocomplete="off">
+</div>
+</form>
+<p class="note">Double opt-in. No spam. Unsubscribe in one click. <a href="/privacy">Privacy</a></p>
+</main>
+<footer>
+<p><a href="/privacy">Privacy</a> · © gatecanary</p>
+</footer>
+</body>
+</html>

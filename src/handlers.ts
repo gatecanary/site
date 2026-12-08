@@ -2,7 +2,7 @@ import { confirmPage, escapeHtml } from "./confirm-page";
 import { normalizeEmail } from "./email";
 import type { Env } from "./env";
 import { createResend, ResendError } from "./resend";
-import { allow, hashKey } from "./throttle";
+import { allow, hashKey, release, reserve } from "./throttle";
 import { importKey, signToken, TOKEN_TTL_SEC, verifyToken } from "./token";
 
 type Deps = {
@@ -18,8 +18,9 @@ const DAY_LIMIT = 3;
 // Every /thanks answer takes at least this long, so response time does not show
 // whether an address is already on the list.
 const MIN_THANKS_MS = 1500;
+// Workers KV accepts about 1 write per second per key.
+const KV_WRITE_GAP_MS = 1100;
 const SECURITY_HEADERS = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
-const PAGE_CSP = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -114,33 +115,56 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
     requireEnv(env, ["RESEND_API_KEY", "RESEND_AUDIENCE_ID", "CONFIRM_SECRET", "SITE_URL", "FROM_EMAIL", "WAITLIST_KV"]);
     const kv = env.WAITLIST_KV;
     const form = await readForm(request);
-    if (field(form, "website") !== "") return await thanks(started, deps);
+    if (field(form, "gc_hp") !== "") return await thanks(started, deps);
 
     const nowSec = Math.floor(deps.now() / 1000);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const ipKey = await at("secret", () => hashKey("ip", ipBucket(ip), env.CONFIRM_SECRET));
+    // KV allows 1 write per second per key. A refused write (429) means a parallel request
+    // (a double click) is writing the same key: allow() then blocks this one, so a burst
+    // cannot get past the IP limit and a double click still sends one mail (/thanks twice).
     if (!(await at("kv", () => allow(kv, ipKey, IP_LIMIT, WINDOW_SEC, nowSec)))) return await thanks(started, deps);
 
     const email = normalizeEmail(field(form, "email"));
     if (email === null) return redirect("/invalid");
 
     let contact: { id: string; unsubscribed: boolean } | null = await deps.resend.getContact(email);
+    // Contacts are global: one that already exists may be outside the waitlist segment.
+    let member = false;
     if (contact === null) {
       try {
         contact = { id: await deps.resend.createContact(env.RESEND_AUDIENCE_ID, email), unsubscribed: true };
+        member = true; // created in the waitlist segment, unsubscribed until confirmed
       } catch (error) {
         // A parallel duplicate submit can create it first (4xx): look it up once more.
         if (!(error instanceof ResendError && error.status >= 400 && error.status < 500)) throw error;
         contact = await deps.resend.getContact(email);
         if (contact === null) throw error;
+        member = await deps.resend.inSegment(contact.id, env.RESEND_AUDIENCE_ID);
       }
+    } else {
+      member = await deps.resend.inSegment(contact.id, env.RESEND_AUDIENCE_ID);
     }
-    if (!contact.unsubscribed) return await thanks(started, deps);
+    // Done only for a contact that is subscribed AND already on the waitlist. Everyone else
+    // gets a confirm mail: waitlist membership changes only after the signed confirm POST.
+    if (!contact.unsubscribed && member) return await thanks(started, deps);
 
     const mailKey = await at("secret", () => hashKey("mail", email, env.CONFIRM_SECRET));
     const dayKey = await at("secret", () => hashKey("mail-day", email, env.CONFIRM_SECRET));
-    if (!(await at("kv", () => allow(kv, mailKey, 1, WINDOW_SEC, nowSec)))) return await thanks(started, deps);
-    if (!(await at("kv", () => allow(kv, dayKey, DAY_LIMIT, DAY_SEC, nowSec)))) return await thanks(started, deps);
+    const mailWindow = await at("kv", () => reserve(kv, mailKey, 1, WINDOW_SEC, nowSec));
+    if (mailWindow === null) return await thanks(started, deps);
+    let dayWindow: number | null;
+    try {
+      dayWindow = await at("kv", () => reserve(kv, dayKey, DAY_LIMIT, DAY_SEC, nowSec));
+    } catch (error) {
+      // The daily step failed after the 10-minute slot was taken: give that slot back
+      // (after the KV write gap, like below).
+      await deps.sleep(KV_WRITE_GAP_MS);
+      await release(kv, mailKey, Math.floor(deps.now() / 1000), mailWindow);
+      throw error;
+    }
+    if (dayWindow === null) return await thanks(started, deps);
+    const reservedDay = dayWindow;
 
     try {
       const token = await at("token", () => signToken(contact.id, nowSec + TOKEN_TTL_SEC, env.CONFIRM_SECRET));
@@ -148,8 +172,12 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
       const link = `${base}/api/confirm?id=${encodeURIComponent(contact.id)}&t=${encodeURIComponent(token)}`;
       await deps.resend.sendEmail(confirmMail(link, env.FROM_EMAIL, email));
     } catch (error) {
-      // Release both throttle slots so a retry can send.
-      await Promise.all([kv.delete(mailKey), kv.delete(dayKey)]).catch(() => {});
+      // Give back exactly what this request took (one 10-minute slot, one daily slot),
+      // never the whole daily history, so a retry can send. Wait first: KV refuses a
+      // second write to a key within about 1 s of the reservation.
+      await deps.sleep(KV_WRITE_GAP_MS);
+      const at2 = Math.floor(deps.now() / 1000);
+      await Promise.all([release(kv, mailKey, at2, mailWindow), release(kv, dayKey, at2, reservedDay)]);
       throw error;
     }
     return await thanks(started, deps);
@@ -160,7 +188,7 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
 
 export async function handleConfirm(request: Request, env: Env, deps: Deps): Promise<Response> {
   try {
-    requireEnv(env, ["RESEND_API_KEY", "CONFIRM_SECRET"]);
+    requireEnv(env, ["RESEND_API_KEY", "RESEND_AUDIENCE_ID", "CONFIRM_SECRET"]);
     // verifyToken answers false for a bad secret; check it first so a misconfiguration is /error.
     await at("secret", () => importKey(env.CONFIRM_SECRET, "verify"));
     const post = request.method === "POST";
@@ -185,9 +213,12 @@ export async function handleConfirm(request: Request, env: Env, deps: Deps): Pro
         headers: {
           ...SECURITY_HEADERS,
           "Content-Type": "text/html; charset=utf-8",
-          "Content-Security-Policy": PAGE_CSP,
         },
       });
+    }
+    // The signed confirm POST is the only place that adds a contact to the waitlist.
+    if (!(await deps.resend.inSegment(id, env.RESEND_AUDIENCE_ID))) {
+      await deps.resend.addToSegment(id, env.RESEND_AUDIENCE_ID);
     }
     await deps.resend.setSubscribed(id, true);
     return redirect("/confirmed");

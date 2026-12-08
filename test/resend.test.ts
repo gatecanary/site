@@ -4,7 +4,7 @@ import { createFetchMock } from "./fakes";
 
 const KEY = "re_test_key_123";
 const AUD = "9819957b-37f8-440d-8572-2ba83b11bc9e";
-const auth = { Authorization: `Bearer ${KEY}` };
+const auth = { Authorization: `Bearer ${KEY}`, "User-Agent": "gatecanary-site/1.0" };
 
 function setup(...responses: Parameters<typeof createFetchMock>[0]) {
   const mock = createFetchMock(responses);
