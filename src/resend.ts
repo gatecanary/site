@@ -25,7 +25,8 @@ export type EmailMessage = { from: string; to: string; subject: string; text: st
 
 // Resend contacts are global (docs: "Migrating from Audiences to Segments"):
 // the old Audience is now a Segment. Contact calls need no audience in the
-// path; the audience id is only used as the segment id when a contact is created.
+// path; the audience id is only used as the segment id when a contact is created
+// (createContact). getContact and setSubscribed take no audience id.
 export function createResend(apiKey: string, fetchFn: typeof fetch = fetch) {
   async function call(
     method: string,
@@ -53,25 +54,35 @@ export function createResend(apiKey: string, fetchFn: typeof fetch = fetch) {
     return res;
   }
 
+  // A 2xx whose body is unreadable or not a JSON object is a protocol failure:
+  // status 0, like a network error, so callers treat it as "no usable answer".
   async function json(res: Response, method: string, template: string): Promise<Record<string, unknown>> {
+    let body: unknown;
     try {
-      return (await res.json()) as Record<string, unknown>;
+      body = await res.json();
     } catch {
-      throw new ResendError(res.status, method, template);
+      throw new ResendError(0, method, template);
     }
+    if (body === null || typeof body !== "object" || Array.isArray(body)) {
+      throw new ResendError(0, method, template);
+    }
+    return body as Record<string, unknown>;
   }
 
   return {
-    async getContact(_audienceId: string, email: string): Promise<Contact | null> {
+    async getContact(email: string): Promise<Contact | null> {
       const template = "/contacts/:email";
       const res = await call("GET", `/contacts/${encodeURIComponent(email)}`, template, undefined, [404]);
       if (res.status === 404) return null;
       const c = await json(res, "GET", template);
+      if (typeof c.id !== "string" || typeof c.email !== "string") {
+        throw new ResendError(0, "GET", template);
+      }
       return {
-        id: String(c.id),
-        email: String(c.email),
+        id: c.id,
+        email: c.email,
         unsubscribed: c.unsubscribed === true,
-        createdAt: String(c.created_at),
+        createdAt: typeof c.created_at === "string" ? c.created_at : "",
       };
     },
 
@@ -83,11 +94,11 @@ export function createResend(apiKey: string, fetchFn: typeof fetch = fetch) {
         segments: [{ id: audienceId }],
       });
       const { id } = await json(res, "POST", template);
-      if (typeof id !== "string") throw new ResendError(res.status, "POST", template);
+      if (typeof id !== "string") throw new ResendError(0, "POST", template);
       return id;
     },
 
-    async setSubscribed(_audienceId: string, contactId: string, subscribed: boolean): Promise<void> {
+    async setSubscribed(contactId: string, subscribed: boolean): Promise<void> {
       await call("PATCH", `/contacts/${encodeURIComponent(contactId)}`, "/contacts/:id", {
         unsubscribed: !subscribed,
       });
