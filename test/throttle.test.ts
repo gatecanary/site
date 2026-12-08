@@ -31,16 +31,19 @@ describe("allow", () => {
     expect(results).toEqual([true, true, true, true, true, false, false]);
   });
 
-  it("is a fixed window: 5 posts, one every 540 s, limit 5 / 600 s, are all allowed", async () => {
+  it("is a fixed window: 6 posts, one every 540 s, limit 5 / 600 s, are all allowed", async () => {
     const kv = createFakeKV();
     kv.advance(1_000_000);
     const results = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       results.push(await allow(kv, "ip", 5, 600, kv.now));
       kv.advance(540);
     }
-    // t = 0, 540, 1080, 1620, 2160: windows [0,600) [600,1200) ...: every post is allowed
-    expect(results).toEqual([true, true, true, true, true]);
+    // t = 0, 540, 1080, 1620, 2160, 2700. Windows: [0,600) holds t0 and t540; the next
+    // opens at t1080 (ends 1680) and holds t1080 and t1620; then [2160,2760) holds the
+    // last two. No window holds more than 2 posts. A sliding window (TTL refreshed on
+    // each allowed call) never expires here and blocks the 6th post.
+    expect(results).toEqual([true, true, true, true, true, true]);
   });
 
   it("6 posts inside one 600 s window: the 6th is blocked", async () => {
@@ -164,9 +167,16 @@ describe("hashKey", () => {
   it("matches an independent HMAC-SHA256 computation", async () => {
     const raw = Uint8Array.from(atob(SECRET), (c) => c.charCodeAt(0));
     const k = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("a@b.co")));
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("email\0a@b.co")));
     const hex = Array.from(mac, (b) => b.toString(16).padStart(2, "0")).join("");
     expect(await hashKey("email", "a@b.co", SECRET)).toBe(`email:${hex}`);
+  });
+
+  it("separates domains: the prefix is part of the MAC input", async () => {
+    const hex = (key: string) => key.slice(key.indexOf(":") + 1);
+    expect(hex(await hashKey("ip", "x", SECRET))).not.toBe(hex(await hashKey("email", "x", SECRET)));
+    // the NUL separator keeps ("a", "bc") and ("ab", "c") apart
+    expect(hex(await hashKey("a", "bc", SECRET))).not.toBe(hex(await hashKey("ab", "c", SECRET)));
   });
 
   it("is stable and differs per value, prefix and secret", async () => {

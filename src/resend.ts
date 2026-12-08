@@ -3,7 +3,8 @@ const API = "https://api.resend.com";
 export type Contact = { id: string; email: string; unsubscribed: boolean; createdAt: string };
 
 /**
- * Failed Resend call. status 0 = network error. The message holds only the
+ * Failed Resend call. status 0 = network error or unusable response
+ * (a 2xx body that is not the expected JSON). The message holds only the
  * method, a path template and the status: never an address, id or key.
  */
 export class ResendError extends Error {
@@ -14,7 +15,7 @@ export class ResendError extends Error {
   ) {
     super(
       status === 0
-        ? `Resend ${method} ${template} failed: network error`
+        ? `Resend ${method} ${template} failed: network error or unusable response`
         : `Resend ${method} ${template} failed with status ${status}`,
     );
     this.name = "ResendError";

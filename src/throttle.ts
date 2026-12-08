@@ -63,13 +63,14 @@ export async function allow(
 }
 
 /**
- * `prefix:` + lower-case hex HMAC-SHA-256(secret, `value`). Keeps raw emails and
- * IPs out of KV keys, and the hash cannot be brute-forced without the secret.
+ * `prefix:` + lower-case hex HMAC-SHA-256(secret, prefix + NUL + `value`). The prefix is
+ * in the MAC input (domain separation), so the same value gives different keys per prefix.
+ * Keeps raw emails and IPs out of KV keys, and the hash cannot be brute-forced without the secret.
  * `secret` is decoded like src/token.ts (base64, at least 32 bytes); throws otherwise.
  */
 export async function hashKey(prefix: string, value: string, secret: string): Promise<string> {
   const key = await importKey(secret, "sign");
-  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${prefix}\0${value}`));
   const hex = Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, "0")).join("");
   return `${prefix}:${hex}`;
 }

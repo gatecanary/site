@@ -178,6 +178,7 @@ describe("errors", () => {
     const err = await resend.getContact("a@example.com").catch((e) => e);
     expect(err).toBeInstanceOf(ResendError);
     expect(err.status).toBe(0);
+    expect(err.message).toBe("Resend GET /contacts/:email failed: network error or unusable response");
   });
 
   it("messages hold no email address and no API key", async () => {
