@@ -13,6 +13,7 @@ const IP = "203.0.113.7";
 
 let kv: FakeKV;
 let nowMs: number;
+let errorSpy: ReturnType<typeof vi.spyOn>;
 
 function makeEnv(over: Record<string, unknown> = {}) {
   return {
@@ -28,8 +29,15 @@ function makeEnv(over: Record<string, unknown> = {}) {
 
 function setup(responses: MockResponse[]) {
   const mock = createFetchMock(responses);
-  const deps = { resend: createResend(API_KEY, mock.fetch), now: () => nowMs };
-  return { mock, deps };
+  const sleeps: number[] = [];
+  const deps = {
+    resend: createResend(API_KEY, mock.fetch),
+    now: () => nowMs,
+    sleep: async (ms: number) => {
+      sleeps.push(ms);
+    },
+  };
+  return { mock, deps, sleeps };
 }
 
 function signupReq(fields: Record<string, string>, ip: string | null = IP) {
@@ -61,6 +69,7 @@ function expectHeaders(res: Response) {
 beforeEach(() => {
   kv = createFakeKV();
   nowMs = START_MS;
+  errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -232,16 +241,16 @@ describe("handleSignup", () => {
     expect(mock.calls).toHaveLength(2);
   });
 
-  it("HTML-escapes the contact id in the mail HTML", async () => {
-    const { mock, deps } = setup([{ status: 200, body: { id: 'a"><b>&', email: "foo@example.com", unsubscribed: true } }, SENT]);
+  it("HTML-escapes the contact id in the mail HTML (value that encodeURIComponent leaves alone)", async () => {
+    const { mock, deps } = setup([{ status: 200, body: { id: "a'b(c)", email: "foo@example.com", unsubscribed: true } }, SENT]);
     await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), deps);
-    const html = (mock.calls[1].body as { html: string }).html;
-    expect(html).not.toContain("<b>");
-    expect(html).not.toContain('"><');
+    const mail = mock.calls[1].body as { html: string; text: string };
+    expect(mail.text).toContain("id=a'b(c)&t=");
+    expect(mail.html).toContain("id=a&#39;b(c)&amp;t=");
+    expect(mail.html).not.toContain("a'b");
   });
 
   it("console.error never gets the email, IP, token or key", async () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const bad: MockResponse[][] = [[{ status: 429 }], [new Error("net foo@example.com")], [CONTACT(true), { status: 500 }]];
     for (const r of bad) {
       kv = createFakeKV();
@@ -253,9 +262,161 @@ describe("handleSignup", () => {
       throw new Error(`KV down ${IP} foo@example.com`);
     };
     await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), setup([CONTACT(true)]).deps);
-    expect(spy).toHaveBeenCalled();
-    const dump = JSON.stringify(spy.mock.calls);
+    expect(errorSpy).toHaveBeenCalled();
+    const dump = JSON.stringify(errorSpy.mock.calls);
     for (const secret of ["foo@example.com", "foo%40", IP, API_KEY, SECRET, "c1"]) expect(dump).not.toContain(secret);
+  });
+});
+
+describe("handleSignup: response timing (I1)", () => {
+  const MIN = 1500;
+
+  it("every /thanks path waits for the 1500 ms floor", async () => {
+    const run = async (responses: MockResponse[], fields: Record<string, string>, ip = IP) => {
+      kv = createFakeKV();
+      const { deps, sleeps } = setup(responses);
+      const res = await handleSignup(signupReq(fields, ip), makeEnv(), deps);
+      expectRedirect(res, "/thanks");
+      return sleeps;
+    };
+    expect(await run([SENT], { email: "foo@example.com", website: "x" })).toEqual([MIN]);
+    expect(await run([CONTACT(false)], { email: "foo@example.com" })).toEqual([MIN]);
+    expect(await run([CONTACT(true), SENT], { email: "foo@example.com" })).toEqual([MIN]);
+    expect(await run([NOT_FOUND, CREATED, SENT], { email: "foo@example.com" })).toEqual([MIN]);
+  });
+
+  it("IP-throttled and mail-throttled /thanks wait too", async () => {
+    const { deps, sleeps } = setup([CONTACT(true), SENT, CONTACT(true)]);
+    await handleSignup(signupReq({ email: "foo@example.com" }, "10.0.0.1"), makeEnv(), deps);
+    sleeps.length = 0;
+    expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }, "10.0.0.2"), makeEnv(), deps), "/thanks");
+    expect(sleeps).toEqual([MIN]);
+    sleeps.length = 0;
+    for (let i = 0; i < 5; i++) await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), deps);
+    sleeps.length = 0;
+    expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), deps), "/thanks");
+    expect(sleeps).toEqual([MIN]);
+  });
+
+  it("waits only for the remainder of the floor", async () => {
+    const { deps, sleeps } = setup([CONTACT(false)]);
+    let t = START_MS;
+    deps.now = () => (t += 400);
+    await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), deps);
+    expect(sleeps).toHaveLength(1);
+    expect(sleeps[0]).toBeGreaterThan(0);
+    expect(sleeps[0]).toBeLessThan(MIN);
+  });
+
+  it("does not wait when the floor has already passed", async () => {
+    const { deps, sleeps } = setup([CONTACT(false)]);
+    let t = START_MS;
+    deps.now = () => (t += 2000);
+    await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), deps);
+    expect(sleeps).toEqual([]);
+  });
+
+  it("/invalid and /error do not wait", async () => {
+    const a = setup([SENT]);
+    expectRedirect(await handleSignup(signupReq({ email: "nope" }), makeEnv(), a.deps), "/invalid");
+    const b = setup([{ status: 500 }]);
+    expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), b.deps), "/error");
+    expect(a.sleeps).toEqual([]);
+    expect(b.sleeps).toEqual([]);
+  });
+});
+
+describe("handleSignup: abuse limits (M2)", () => {
+  const mails = (mock: { calls: { url: string }[] }) => mock.calls.filter((c) => c.url.endsWith("/emails")).length;
+
+  it("daily cap: 3 mails per address per 24 h, then /thanks without a mail; resets after the window", async () => {
+    const script: MockResponse[] = [];
+    for (let i = 0; i < 6; i++) script.push(CONTACT(true), SENT);
+    const s = setup(script);
+    for (let i = 0; i < 3; i++) {
+      expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }, `10.0.1.${i}`), makeEnv(), s.deps), "/thanks");
+      nowMs += 601_000;
+    }
+    expect(mails(s.mock)).toBe(3);
+    const fourth = setup([CONTACT(true), SENT]);
+    expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }, "10.0.1.9"), makeEnv(), fourth.deps), "/thanks");
+    expect(mails(fourth.mock)).toBe(0);
+    nowMs += 86_400_000;
+    const fifth = setup([CONTACT(true), SENT]);
+    expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }, "10.0.1.10"), makeEnv(), fifth.deps), "/thanks");
+    expect(mails(fifth.mock)).toBe(1);
+  });
+
+  it("send failure releases both mail throttle keys (the failure does not count against the daily cap)", async () => {
+    const script: MockResponse[] = [CONTACT(true), { status: 500 }];
+    for (let i = 0; i < 4; i++) script.push(CONTACT(true), SENT);
+    const { mock, deps } = setup(script);
+    expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }, "10.0.2.0"), makeEnv(), deps), "/error");
+    for (let i = 1; i <= 4; i++) {
+      nowMs += 601_000;
+      expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }, `10.0.2.${i}`), makeEnv(), deps), "/thanks");
+    }
+    // 1 failed + 3 sent; the 4th success attempt is blocked by the daily cap.
+    expect(mails(mock)).toBe(4);
+  });
+
+  it("IPv6 clients share one IP bucket per /64", async () => {
+    const { mock, deps } = setup([CONTACT(false)]);
+    const addrs = [
+      "2001:db8:1:2::1",
+      "2001:0db8:0001:0002:ffff:ffff:ffff:ffff",
+      "2001:DB8:1:2:aaaa::5",
+      "2001:db8:1:2:0:0:0:9",
+      "2001:db8:1:2::abcd",
+      "2001:db8:1:2::7",
+    ];
+    for (const ip of addrs) await handleSignup(signupReq({ email: "foo@example.com" }, ip), makeEnv(), deps);
+    expect(mock.calls).toHaveLength(5);
+    // A different /64 has its own bucket.
+    await handleSignup(signupReq({ email: "foo@example.com" }, "2001:db8:1:3::1"), makeEnv(), deps);
+    expect(mock.calls).toHaveLength(6);
+  });
+
+  it("IPv4 addresses keep one bucket each", async () => {
+    const { mock, deps } = setup([CONTACT(false)]);
+    for (let i = 0; i < 6; i++) await handleSignup(signupReq({ email: "foo@example.com" }, "198.51.100.4"), makeEnv(), deps);
+    expect(mock.calls).toHaveLength(5);
+    await handleSignup(signupReq({ email: "foo@example.com" }, "198.51.100.5"), makeEnv(), deps);
+    expect(mock.calls).toHaveLength(6);
+  });
+
+  it("IPv4-mapped IPv6 uses the IPv4 address as its bucket", async () => {
+    const { mock, deps } = setup([CONTACT(false)]);
+    for (let i = 0; i < 6; i++) await handleSignup(signupReq({ email: "foo@example.com" }, "::ffff:198.51.100.4"), makeEnv(), deps);
+    expect(mock.calls).toHaveLength(5);
+    await handleSignup(signupReq({ email: "foo@example.com" }, "::ffff:198.51.100.5"), makeEnv(), deps);
+    expect(mock.calls).toHaveLength(6);
+  });
+});
+
+describe("handleSignup: failure log names the stage (M5)", () => {
+  const labels = () => errorSpy.mock.calls.map((c: unknown[]) => c.slice(1).join(" ").trim());
+
+  it("missing env value, missing API key, KV, bad secret and Resend each log a different label; no PII", async () => {
+    const { deps } = setup([CONTACT(true), { status: 503 }]);
+    await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv({ FROM_EMAIL: undefined }), deps);
+    await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv({ RESEND_API_KEY: undefined }), deps);
+    kv = createFakeKV();
+    kv.get = async () => {
+      throw new Error("KV down");
+    };
+    await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), deps);
+    kv = createFakeKV();
+    await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv({ CONFIRM_SECRET: "c2hvcnQ=" }), deps);
+    kv = createFakeKV();
+    await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), deps);
+    expect(labels()).toEqual([
+      "env FROM_EMAIL",
+      "env RESEND_API_KEY",
+      "kv",
+      "secret",
+      "ResendError 503",
+    ]);
   });
 });
 
@@ -323,6 +484,24 @@ describe("handleConfirm", () => {
     const { deps } = setup([{ status: 200, body: {} }]);
     const t = await token();
     expectRedirect(await handleConfirm(new Request(url(`?id=c1&t=${t}`)), makeEnv({ CONFIRM_SECRET: undefined }), deps), "/error");
+  });
+
+  it("malformed or missing CONFIRM_SECRET: GET and POST give 303 /error, not /link-invalid (M3)", async () => {
+    const { deps } = setup([{ status: 200, body: {} }]);
+    const t = await token();
+    for (const secret of ["c2hvcnQ=", "!!not base64!!", "", undefined]) {
+      const env = makeEnv({ CONFIRM_SECRET: secret });
+      expectRedirect(await handleConfirm(new Request(url(`?id=c1&t=${t}`)), env, deps), "/error");
+      expectRedirect(await handleConfirm(postReq({ id: "c1", t }), env, deps), "/error");
+    }
+  });
+
+  it("missing RESEND_API_KEY: 303 /error on confirm (M4)", async () => {
+    const { mock, deps } = setup([{ status: 200, body: {} }]);
+    const res = await handleConfirm(postReq({ id: "c1", t: await token() }), makeEnv({ RESEND_API_KEY: undefined }), deps);
+    expectRedirect(res, "/error");
+    expect(mock.calls).toHaveLength(0);
+    expect(errorSpy.mock.calls[0].slice(1).join(" ")).toBe("env RESEND_API_KEY");
   });
 
   it("GET page escapes id and t, has no script", async () => {
