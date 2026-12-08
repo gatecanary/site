@@ -9,13 +9,14 @@ export function escapeHtml(value: string): string {
 
 /** Page for GET /api/confirm. Only the button (POST) confirms. No script. */
 export function confirmPage(id: string, t: string): string {
-  return `<!doctype html>
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Confirm your signup - gatecanary</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
