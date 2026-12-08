@@ -6,6 +6,7 @@
 //   kv.now is the fake clock in seconds (starts at 0).
 //   Like real Workers KV, put throws when expirationTtl < 60 or expiration < now + 60.
 //   kv.puts counts successful put calls.
+//   delete(key) removes an entry.
 //
 // createFetchMock(responses): fetch replacement. `responses` is a list; call N
 //   returns responses[N] (the last one repeats). A response is { status, body? }
@@ -31,6 +32,9 @@ export function createFakeKV(): FakeKV {
         return null;
       }
       return entry.value;
+    },
+    async delete(key: string): Promise<void> {
+      store.delete(key);
     },
     async put(
       key: string,
