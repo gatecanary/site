@@ -21,8 +21,22 @@ function parseWindow(stored: string | null): Window | null {
   return null;
 }
 
-// Workers KV rejects an `expiration` less than 60 s ahead.
+// Workers KV rejects an expiry less than 60 s ahead.
 const KV_MIN_LEAD_SEC = 60;
+
+// The stored windowEnd decides the window. The KV expiry is only cleanup: it is
+// relative to the moment of the write (expirationTtl), so a slow request can never
+// hand KV a time that is already less than 60 s ahead, and it may outlive windowEnd.
+function putWindow(kv: KVNamespace, key: string, w: Window, nowSec: number): Promise<void> {
+  return kv.put(key, JSON.stringify(w), {
+    expirationTtl: Math.max(KV_MIN_LEAD_SEC, w.windowEnd - nowSec),
+  });
+}
+
+// The KV write rate limit (about 1 write per second per key) answers 429.
+function isWriteRateLimit(error: unknown): boolean {
+  return error instanceof Error && /\b429\b|too many requests/i.test(error.message);
+}
 
 /**
  * Best-effort fixed-window counter in Workers KV (reads and writes are not
@@ -35,12 +49,11 @@ const KV_MIN_LEAD_SEC = 60;
  * Calls over the limit write nothing. A missing, expired or unreadable stored
  * value starts a fresh window.
  *
- * A failed `get` always throws (fail closed). A failed `put` after a successful
- * `get` is the KV write rate limit (about 1 write per second per key, error 429):
- * another request is writing this key right now. `onPutError` is then returned
- * (true: let this call through, false: block it). Without `onPutError` the error
- * is thrown. Callers must catch what is thrown and map it to /error with a fixed
- * message; they must not leak the error text.
+ * A failed `get` always throws (fail closed). A `put` refused by the KV write
+ * rate limit (429) means another request is writing this key right now (a double
+ * submit): the call is then blocked (returns false) and logged with a fixed label.
+ * Any other `put` failure throws. Callers must catch what is thrown and map it to
+ * /error with a fixed message; they must not leak the error text.
  */
 export async function allow(
   kv: KVNamespace,
@@ -48,7 +61,6 @@ export async function allow(
   limit: number,
   windowSec: number,
   nowSec: number,
-  onPutError?: boolean,
 ): Promise<boolean> {
   if (!Number.isSafeInteger(nowSec)) throw new Error("invalid nowSec");
   if (!Number.isSafeInteger(windowSec) || windowSec <= 0) throw new Error("invalid windowSec");
@@ -58,19 +70,30 @@ export async function allow(
   const next: Window = current
     ? { count: current.count + 1, windowEnd: current.windowEnd }
     : { count: 1, windowEnd: nowSec + windowSec };
-  // The stored windowEnd decides the window. The KV expiry is only cleanup, so
-  // it may be later than windowEnd when KV would reject an earlier time.
   try {
-    await kv.put(key, JSON.stringify(next), {
-      expiration: Math.max(next.windowEnd, nowSec + KV_MIN_LEAD_SEC),
-    });
+    await putWindow(kv, key, next, nowSec);
   } catch (error) {
-    if (onPutError === undefined) throw error;
+    if (!isWriteRateLimit(error)) throw error;
     // Fixed label and error name only: never the key, the message or request data.
     console.error("kv put refused", error instanceof Error ? error.name : "unknown");
-    return onPutError;
+    return false;
   }
   return true;
+}
+
+/**
+ * Gives back one call that `allow` counted in the current window (count − 1), so
+ * a request that failed after its reservation does not use up the quota. Nothing
+ * happens when the window is gone or empty. Best effort: errors are swallowed.
+ */
+export async function release(kv: KVNamespace, key: string, nowSec: number): Promise<void> {
+  try {
+    const stored = parseWindow(await kv.get(key));
+    if (stored === null || stored.windowEnd <= nowSec || stored.count <= 0) return;
+    await putWindow(kv, key, { count: stored.count - 1, windowEnd: stored.windowEnd }, nowSec);
+  } catch {
+    // best effort: a lost release only makes the throttle stricter
+  }
 }
 
 /**

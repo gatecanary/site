@@ -223,10 +223,45 @@ describe("handleSignup", () => {
 
   it("send failure releases the mail throttle key, so a retry within 10 min sends", async () => {
     const { mock, deps } = setup([CONTACT(true), { status: 500 }, CONTACT(true), SENT]);
+    deps.sleep = async (ms: number) => kv.advance(ms / 1000); // real time passes while the handler waits
     expectRedirect(await signup(signupReq({ email: "foo@example.com" }), makeEnv(), deps), "/error");
     nowMs += 5_000;
     expectRedirect(await signup(signupReq({ email: "foo@example.com" }), makeEnv(), deps), "/thanks");
     expect(mock.calls.filter((c) => c.method === "POST" && c.url.endsWith("/emails"))).toHaveLength(2);
+  });
+
+  it("an existing contact outside the waitlist segment is added to it", async () => {
+    const mock = createFetchMock([CONTACT(true), SENT], { segments: ["other-seg"] });
+    const deps = { resend: createResend(API_KEY, mock.fetch), now: () => nowMs, sleep: async () => {} };
+    expectRedirect(await signup(signupReq({ email: "foo@example.com" }), makeEnv(), deps), "/thanks");
+    expect(mock.segmentCalls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      "GET https://api.resend.com/contacts/c1/segments",
+      "POST https://api.resend.com/contacts/c1/segments/aud-1",
+    ]);
+  });
+
+  it("an existing contact already in the waitlist segment is not added again; a new contact needs no segment call", async () => {
+    const { mock, deps } = setup([CONTACT(true), SENT]);
+    await signup(signupReq({ email: "foo@example.com" }), makeEnv(), deps);
+    expect(mock.segmentCalls.map((c) => c.method)).toEqual(["GET"]);
+    const fresh = setup([NOT_FOUND, CREATED, SENT]);
+    await signup(signupReq({ email: "bar@example.com" }, "10.9.9.9"), makeEnv(), fresh.deps);
+    expect(fresh.mock.segmentCalls).toHaveLength(0);
+  });
+
+  it("a failure in the daily step gives the 10-minute slot back", async () => {
+    const { mock, deps } = setup([CONTACT(true), CONTACT(true), SENT]);
+    deps.sleep = async (ms: number) => kv.advance(ms / 1000);
+    const realPut = kv.put.bind(kv);
+    let failDay = true;
+    kv.put = (async (key: string, value: string, o?: never) => {
+      if (failDay && key.startsWith("mail-day:")) throw new Error("KV PUT failed: 503 unavailable");
+      return realPut(key, value, o);
+    }) as FakeKV["put"];
+    expectRedirect(await signup(signupReq({ email: "foo@example.com" }), makeEnv(), deps), "/error");
+    failDay = false;
+    expectRedirect(await signup(signupReq({ email: "foo@example.com" }, "10.8.8.8"), makeEnv(), deps), "/thanks");
+    expect(mock.calls.filter((c) => c.url.endsWith("/emails"))).toHaveLength(1);
   });
 
   it("createContact 409 then getContact hit: continues and sends", async () => {
@@ -298,13 +333,29 @@ describe("handleSignup: double submit (KV 1 write/s per key)", () => {
     expectRedirect(first, "/thanks");
     expectRedirect(second, "/thanks");
     expect(sentMails(mock)).toHaveLength(1);
-    // Two refused puts on the second POST: the IP key, then the mail key. No key, IP or email in the log.
-    expect(errorSpy.mock.calls).toEqual([
-      ["kv put refused", "Error"],
-      ["kv put refused", "Error"],
-    ]);
+    // The second POST's IP-key put is refused, so it stops there (no contact lookup, no mail key).
+    // No key, IP or email in the log.
+    expect(errorSpy.mock.calls).toEqual([["kv put refused", "Error"]]);
     const dump = JSON.stringify(errorSpy.mock.calls);
     for (const secret of ["foo@example.com", "foo%40", IP, "ip:", "mail:", "429"]) expect(dump).not.toContain(secret);
+  });
+
+  it("a burst from one IP with different addresses cannot pass the IP limit through refused writes", async () => {
+    const { mock, deps } = setup([NOT_FOUND, CREATED, SENT]);
+    // Same second: after the first request, every IP-key write is refused (429).
+    for (let i = 0; i < 8; i++) {
+      expectRedirect(await handleSignup(signupReq({ email: `v${i}@example.com` }), makeEnv(), deps), "/thanks");
+    }
+    expect(sentMails(mock)).toHaveLength(1);
+  });
+
+  it("a KV write error other than the rate limit fails closed: /error", async () => {
+    const { mock, deps } = setup([CONTACT(true), SENT]);
+    kv.put = async () => {
+      throw new Error("KV PUT failed: 503 unavailable");
+    };
+    expectRedirect(await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), deps), "/error");
+    expect(mock.calls).toHaveLength(0);
   });
 
   it("a KV read failure still fails closed: /error", async () => {
@@ -400,6 +451,7 @@ describe("handleSignup: abuse limits (M2)", () => {
     const script: MockResponse[] = [CONTACT(true), { status: 500 }];
     for (let i = 0; i < 4; i++) script.push(CONTACT(true), SENT);
     const { mock, deps } = setup(script);
+    deps.sleep = async (ms: number) => kv.advance(ms / 1000); // real time passes while the handler waits
     expectRedirect(await signup(signupReq({ email: "foo@example.com" }, "10.0.2.0"), makeEnv(), deps), "/error");
     for (let i = 1; i <= 4; i++) {
       nowMs += 601_000;

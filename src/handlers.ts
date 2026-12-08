@@ -2,7 +2,7 @@ import { confirmPage, escapeHtml } from "./confirm-page";
 import { normalizeEmail } from "./email";
 import type { Env } from "./env";
 import { createResend, ResendError } from "./resend";
-import { allow, hashKey } from "./throttle";
+import { allow, hashKey, release } from "./throttle";
 import { importKey, signToken, TOKEN_TTL_SEC, verifyToken } from "./token";
 
 type Deps = {
@@ -18,6 +18,8 @@ const DAY_LIMIT = 3;
 // Every /thanks answer takes at least this long, so response time does not show
 // whether an address is already on the list.
 const MIN_THANKS_MS = 1500;
+// Workers KV accepts about 1 write per second per key.
+const KV_WRITE_GAP_MS = 1100;
 const SECURITY_HEADERS = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
 
 export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -118,16 +120,17 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
     const nowSec = Math.floor(deps.now() / 1000);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const ipKey = await at("secret", () => hashKey("ip", ipBucket(ip), env.CONFIRM_SECRET));
-    // KV allows 1 write per second per key. When a put is refused after a good read, a
-    // parallel request (a double click) is writing the same key: the IP counter is best
-    // effort, so go on; for the mail keys the earlier request is already sending, so answer
-    // /thanks without a second mail.
-    if (!(await at("kv", () => allow(kv, ipKey, IP_LIMIT, WINDOW_SEC, nowSec, true)))) return await thanks(started, deps);
+    // KV allows 1 write per second per key. A refused write (429) means a parallel request
+    // (a double click) is writing the same key: allow() then blocks this one, so a burst
+    // cannot get past the IP limit and a double click still sends one mail (/thanks twice).
+    if (!(await at("kv", () => allow(kv, ipKey, IP_LIMIT, WINDOW_SEC, nowSec)))) return await thanks(started, deps);
 
     const email = normalizeEmail(field(form, "email"));
     if (email === null) return redirect("/invalid");
 
     let contact: { id: string; unsubscribed: boolean } | null = await deps.resend.getContact(email);
+    // Contacts are global: one that already exists may be outside the waitlist segment.
+    if (contact !== null) await deps.resend.ensureInSegment(contact.id, env.RESEND_AUDIENCE_ID);
     if (contact === null) {
       try {
         contact = { id: await deps.resend.createContact(env.RESEND_AUDIENCE_ID, email), unsubscribed: true };
@@ -142,8 +145,18 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
 
     const mailKey = await at("secret", () => hashKey("mail", email, env.CONFIRM_SECRET));
     const dayKey = await at("secret", () => hashKey("mail-day", email, env.CONFIRM_SECRET));
-    if (!(await at("kv", () => allow(kv, mailKey, 1, WINDOW_SEC, nowSec, false)))) return await thanks(started, deps);
-    if (!(await at("kv", () => allow(kv, dayKey, DAY_LIMIT, DAY_SEC, nowSec, false)))) return await thanks(started, deps);
+    if (!(await at("kv", () => allow(kv, mailKey, 1, WINDOW_SEC, nowSec)))) return await thanks(started, deps);
+    let day: boolean;
+    try {
+      day = await at("kv", () => allow(kv, dayKey, DAY_LIMIT, DAY_SEC, nowSec));
+    } catch (error) {
+      // The daily step failed after the 10-minute slot was taken: give that slot back
+      // (after the KV write gap, like below).
+      await deps.sleep(KV_WRITE_GAP_MS);
+      await release(kv, mailKey, Math.floor(deps.now() / 1000));
+      throw error;
+    }
+    if (!day) return await thanks(started, deps);
 
     try {
       const token = await at("token", () => signToken(contact.id, nowSec + TOKEN_TTL_SEC, env.CONFIRM_SECRET));
@@ -151,8 +164,12 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
       const link = `${base}/api/confirm?id=${encodeURIComponent(contact.id)}&t=${encodeURIComponent(token)}`;
       await deps.resend.sendEmail(confirmMail(link, env.FROM_EMAIL, email));
     } catch (error) {
-      // Release both throttle slots so a retry can send.
-      await Promise.all([kv.delete(mailKey), kv.delete(dayKey)]).catch(() => {});
+      // Give back exactly what this request took (one 10-minute slot, one daily slot),
+      // never the whole daily history, so a retry can send. Wait first: KV refuses a
+      // second write to a key within about 1 s of the reservation.
+      await deps.sleep(KV_WRITE_GAP_MS);
+      const at2 = Math.floor(deps.now() / 1000);
+      await Promise.all([release(kv, mailKey, at2), release(kv, dayKey, at2)]);
       throw error;
     }
     return await thanks(started, deps);

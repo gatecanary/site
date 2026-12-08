@@ -73,16 +73,29 @@ export type FetchCall = {
 };
 export type MockResponse = { status: number; body?: unknown } | Error;
 
-export function createFetchMock(responses: MockResponse[]) {
+// Segment-membership calls (GET /contacts/:id/segments, POST /contacts/:id/segments/:segment)
+// are answered by the mock itself from `opts.segments` (default: the test audience "aud-1"),
+// recorded in `segmentCalls` and NOT in `calls`, so the ordered `responses` stay about contacts and mail.
+const SEGMENT_URL = /\/contacts\/[^/]+\/segments(\/[^/]+)?$/;
+
+export function createFetchMock(responses: MockResponse[], opts: { segments?: string[] } = {}) {
   const calls: FetchCall[] = [];
+  const segmentCalls: FetchCall[] = [];
+  const segments = opts.segments ?? ["aud-1"];
   const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const index = Math.min(calls.length, responses.length - 1);
-    calls.push({
+    const call: FetchCall = {
       method: init?.method ?? "GET",
       url: String(input),
       headers: { ...(init?.headers as Record<string, string> | undefined) },
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
-    });
+    };
+    if (SEGMENT_URL.test(call.url)) {
+      segmentCalls.push(call);
+      const body = call.method === "GET" ? { object: "list", data: segments.map((id) => ({ id })) } : { id: "ok" };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    const index = Math.min(calls.length, responses.length - 1);
+    calls.push(call);
     const response = responses[index];
     if (response instanceof Error) throw response;
     return new Response(response.body === undefined ? null : JSON.stringify(response.body), {
@@ -90,5 +103,5 @@ export function createFetchMock(responses: MockResponse[]) {
       headers: { "content-type": "application/json" },
     });
   }) as typeof fetch;
-  return { fetch: fetchFn, calls };
+  return { fetch: fetchFn, calls, segmentCalls };
 }

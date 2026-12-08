@@ -1,4 +1,5 @@
 const API = "https://api.resend.com";
+export const USER_AGENT = "gatecanary-site/1.0";
 
 export type Contact = { id: string; email: string; unsubscribed: boolean; createdAt: string };
 
@@ -26,8 +27,8 @@ export type EmailMessage = { from: string; to: string; subject: string; text: st
 
 // Resend contacts are global (docs: "Migrating from Audiences to Segments"):
 // the old Audience is now a Segment. Contact calls need no audience in the
-// path; the audience id is only used as the segment id when a contact is created
-// (createContact). getContact and setSubscribed take no audience id.
+// path; the audience id is used as the segment id when a contact is created
+// (createContact) or added to the segment (addToSegment).
 export function createResend(apiKey: string, fetchFn: typeof fetch = fetch) {
   async function call(
     method: string,
@@ -42,6 +43,8 @@ export function createResend(apiKey: string, fetchFn: typeof fetch = fetch) {
         method,
         headers: {
           Authorization: `Bearer ${apiKey}`,
+          // Resend rejects requests without a User-Agent; Workers fetch sends none.
+          "User-Agent": USER_AGENT,
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -97,6 +100,20 @@ export function createResend(apiKey: string, fetchFn: typeof fetch = fetch) {
       const { id } = await json(res, "POST", template);
       if (typeof id !== "string") throw new ResendError(0, "POST", template);
       return id;
+    },
+
+    // Contacts are global and can be outside the waitlist segment: list the
+    // contact's segments and add it only when the segment is missing.
+    async ensureInSegment(contactId: string, segmentId: string): Promise<void> {
+      const base = `/contacts/${encodeURIComponent(contactId)}/segments`;
+      const listTemplate = "/contacts/:id/segments";
+      const list = await json(await call("GET", base, listTemplate), "GET", listTemplate);
+      if (!Array.isArray(list.data)) throw new ResendError(0, "GET", listTemplate);
+      const member = list.data.some(
+        (s: unknown) => s !== null && typeof s === "object" && (s as { id?: unknown }).id === segmentId,
+      );
+      if (member) return;
+      await call("POST", `${base}/${encodeURIComponent(segmentId)}`, "/contacts/:id/segments/:segment");
     },
 
     async setSubscribed(contactId: string, subscribed: boolean): Promise<void> {
