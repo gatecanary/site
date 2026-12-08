@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>gatecanary: your CI is green. Can it fail?</title>
-<meta name="description" content="gatecanary plants one known bug per CI gate in a throwaway copy of your repo and checks that CI goes red. Join the paid beta waitlist.">
+<meta name="description" content="gatecanary plants one known bug per CI gate in a throwaway copy of your repo, runs each gate the way your CI runs it, and checks that the gate goes red. Join the paid beta waitlist.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -13,7 +13,7 @@
 <header><a class="brand" href="/">gatecanary</a></header>
 <main id="main">
 <h1>Your CI is green. Can it fail?</h1>
-<p class="lead">gatecanary plants one known bug per CI gate in a throwaway copy of your repo and checks that CI goes red.</p>
+<p class="lead">gatecanary plants one known bug per CI gate in a throwaway copy of your repo, runs each gate the way your CI runs it, and checks that the gate goes red.</p>
 <form class="signup" method="post" action="/api/waitlist">
 <div class="row">
 <div class="field">
@@ -42,9 +42,9 @@
 <p><span class="missed">✗ MISSED</span>  ci.yml#lint   eslint  (warnings never fail)</p>
 <p><span class="masked">! MASKED</span>  ci.yml#types  tsc     (|| true)</p>
 </section>
-<p class="note">Caught: CI went red. Missed: CI stayed green. Masked: a check ran but its result is ignored.</p>
+<p class="note">Caught: the gate went red. Missed: the gate stayed green. Masked: a check ran but its result is ignored.</p>
 <h2>Why now</h2>
-<p>AI agents can silence checks to get green. gatecanary shows whether your gates still bite. A linter such as actionlint reads your YAML. gatecanary breaks your code and watches what CI does.</p>
+<p>AI agents can silence checks to get green. gatecanary shows whether your gates still bite. A linter such as actionlint reads your YAML. gatecanary breaks your code and checks whether each gate goes red.</p>
 <h2>Who it is for</h2>
 <p>Teams that own their CI and have no platform team. The first version is an alpha: it covers JS and TS gates in GitHub Actions.</p>
 <h2>The paid beta</h2>
