@@ -1,26 +1,35 @@
 const MAX_TOTAL = 254;
 const MAX_LOCAL = 64;
 
-// Whitespace and control characters (C0, DEL, C1) are never valid in an address.
-const FORBIDDEN = /[\s\u0000-\u001f\u007f-\u009f]/;
+// Conservative plain addr-spec only. Quoted strings, comments, display names,
+// IP literals and non-ASCII (IDN) addresses are rejected on purpose, so the
+// result is always a bare address that is safe to pass on as a recipient.
+// Local part: dot-separated atoms, no leading, trailing or double dot.
+const LOCAL = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
+// Domain: labels of 1-63 characters [a-z0-9-], no leading or trailing hyphen.
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+// Top-level domain: letters only, at least 2.
+const TLD = /^[a-z]{2,}$/;
 
 /**
- * Trim and lower-case an address. Returns null when it is not a plausible
- * address: exactly one "@", local part 1-64 characters, domain with a dot and
- * no empty label, total at most 254 characters, no whitespace or control
- * characters.
+ * Trim and lower-case an address. Returns null when it is not a plain
+ * addr-spec: exactly one "@", local part 1-64 characters from a conservative
+ * set, domain of at least two valid labels ending in a letter-only TLD, total
+ * at most 254 characters.
  */
 export function normalizeEmail(raw: string): string | null {
   const email = raw.trim().toLowerCase();
   if (email.length === 0 || email.length > MAX_TOTAL) return null;
-  if (FORBIDDEN.test(email)) return null;
 
   const parts = email.split("@");
   if (parts.length !== 2) return null;
   const [local, domain] = parts;
-  if (local.length < 1 || local.length > MAX_LOCAL) return null;
-  if (!domain.includes(".")) return null;
-  if (domain.split(".").some((label) => label.length === 0)) return null;
+  if (local.length > MAX_LOCAL || !LOCAL.test(local)) return null;
+
+  const labels = domain.split(".");
+  if (labels.length < 2) return null;
+  if (!labels.every((label) => LABEL.test(label))) return null;
+  if (!TLD.test(labels[labels.length - 1])) return null;
 
   return email;
 }

@@ -12,6 +12,16 @@ describe("normalizeEmail", () => {
     );
   });
 
+  it("accepts all allowed local-part specials", () => {
+    const address = "a.b!#$%&'*+/=?^_`{|}~-c@example.com";
+    expect(normalizeEmail(address)).toBe(address);
+  });
+
+  it("accepts a 63-character domain label and hyphens inside labels", () => {
+    const address = `a@${"b".repeat(63)}.x-y.example.com`;
+    expect(normalizeEmail(address)).toBe(address);
+  });
+
   it("accepts a 64-character local part", () => {
     const local = "a".repeat(64);
     expect(normalizeEmail(`${local}@example.com`)).toBe(`${local}@example.com`);
@@ -39,6 +49,29 @@ describe("normalizeEmail", () => {
     ["trailing dot in domain", "foo@example.com."],
     ["control character", "foo\u0007@example.com"],
     ["newline inside", "foo\n@example.com"],
+    ["angle brackets (display-name form)", "evil<victim@example.com>"],
+    ["quoted local part", '"a"@example.com'],
+    ["comma in local part", "a,b@example.com"],
+    ["parentheses in local part", "a(b)@example.com"],
+    ["semicolon in local part", "a;b@example.com"],
+    ["colon in local part", "a:b@example.com"],
+    ["backslash in local part", "a\\b@example.com"],
+    ["square brackets in local part", "a[b]@example.com"],
+    ["IP-literal domain", "a@[127.0.0.1]"],
+    ["double dot in local part", "a..b@example.com"],
+    ["leading dot in local part", ".a@example.com"],
+    ["trailing dot in local part", "a.@example.com"],
+    ["domain label with leading hyphen", "a@-example.com"],
+    ["domain label with trailing hyphen", "a@example-.com"],
+    ["domain label with underscore", "a@a_b.example.com"],
+    ["one-letter TLD", "a@example.c"],
+    ["numeric TLD", "a@example.123"],
+    ["64-character domain label", `a@${"b".repeat(64)}.com`],
+    ["non-breaking space inside", "a\u00a0b@example.com"],
+    ["DEL character", "a\u007f@example.com"],
+    ["C1 control character", "a\u0085b@example.com"],
+    ["non-ASCII local part", "jos\u00e9@example.com"],
+    ["non-ASCII (IDN) domain", "a@b\u00fccher.example"],
     ["255-character address", `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(58)}.com`],
     ["65-character local part", `${"a".repeat(65)}@example.com`],
   ])("returns null for %s", (_name, raw) => {
