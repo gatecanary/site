@@ -1,0 +1,32 @@
+# AI agent settings, rules and working files (never committed)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+AGENTS.override.md
+GEMINI.md
+.cursor/
+.cursorrules
+.codex/
+.agents/
+.windsurf/
+.windsurfrules
+.github/copilot-instructions.md
+.superpowers/
+
+# Plans and rules (root-anchored so code folders like internal/rules stay tracked)
+/plans/
+/rules/
+/docs/plans/
+/docs/superpowers/plans/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Node and Cloudflare
+node_modules/
+.dev.vars
+.wrangler/

@@ -1,0 +1,5 @@
+RESEND_API_KEY=re_dummy_replace_me
+RESEND_AUDIENCE_ID=00000000-0000-0000-0000-000000000000
+CONFIRM_SECRET=ZHVtbXktc2VjcmV0LXJlcGxhY2UtbWUtd2l0aC0zMi1ieXRlcw==
+SITE_URL=http://localhost:8788
+FROM_EMAIL=gatecanary <beta@gatecanary.dev>
