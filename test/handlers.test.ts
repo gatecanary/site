@@ -286,7 +286,8 @@ describe("handleSignup: double submit (KV 1 write/s per key)", () => {
     expectRedirect(first, "/thanks");
     expectRedirect(second, "/thanks");
     expect(sentMails(mock)).toHaveLength(1);
-    expect(errorSpy).not.toHaveBeenCalled();
+    // The refused IP-key put is logged with a fixed label and the error name only.
+    expect(errorSpy.mock.calls).toEqual([["kv put refused", "Error"]]);
   });
 
   it("stale KV reads (second POST sees no count): both /thanks, one mail", async () => {
@@ -297,7 +298,13 @@ describe("handleSignup: double submit (KV 1 write/s per key)", () => {
     expectRedirect(first, "/thanks");
     expectRedirect(second, "/thanks");
     expect(sentMails(mock)).toHaveLength(1);
-    expect(errorSpy).not.toHaveBeenCalled();
+    // Two refused puts on the second POST: the IP key, then the mail key. No key, IP or email in the log.
+    expect(errorSpy.mock.calls).toEqual([
+      ["kv put refused", "Error"],
+      ["kv put refused", "Error"],
+    ]);
+    const dump = JSON.stringify(errorSpy.mock.calls);
+    for (const secret of ["foo@example.com", "foo%40", IP, "ip:", "mail:", "429"]) expect(dump).not.toContain(secret);
   });
 
   it("a KV read failure still fails closed: /error", async () => {

@@ -66,6 +66,8 @@ export async function allow(
     });
   } catch (error) {
     if (onPutError === undefined) throw error;
+    // Fixed label and error name only: never the key, the message or request data.
+    console.error("kv put refused", error instanceof Error ? error.name : "unknown");
     return onPutError;
   }
   return true;
