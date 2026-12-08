@@ -2,13 +2,17 @@
 
 Source for gatecanary.dev: a static landing page and a waitlist.
 
-- `public/` is plain HTML and CSS. There is no framework and no build step.
-- `functions/` holds two Cloudflare Pages Functions that add signups to a Resend audience with double opt-in.
+Planned layout. Only `src/` and `test/` exist on this branch:
+
+- `public/` (landing page, later task) is plain HTML and CSS. There is no framework and no build step.
+- `functions/` (later task) holds two Cloudflare Pages Functions that add signups to a Resend audience with double opt-in.
 - `src/` holds shared TypeScript code. `test/` holds the Vitest tests.
 
 ## Local preview
 
 Needs Node 22 or newer.
+
+Preview is not available yet. `public/` and `functions/` do not exist on this branch, so `npm run dev` has nothing to serve yet. The landing page and functions tasks add them. After that, this is the flow:
 
 ```sh
 npm ci
@@ -24,12 +28,12 @@ npm run dev
 | --- | --- |
 | `npm test` | Runs the Vitest tests |
 | `npm run typecheck` | Runs `tsc --noEmit` |
-| `npm run lint:html` | Runs html-validate on `public/**/*.html` |
-| `npm run dev` | Local preview with Wrangler |
+| `npm run lint:html` | Runs html-validate on `public/**/*.html` (needs the landing page) |
+| `npm run dev` | Local preview with Wrangler (needs the landing page and functions) |
 
 ## Environment and bindings
 
-There is no `wrangler.toml`. Set these in the Cloudflare Pages dashboard (Settings > Variables and Secrets, Bindings). For local preview, use `.dev.vars` and the `--kv` flag.
+There is no `wrangler.toml`. The functions (later task) will read these. Set them in the Cloudflare Pages dashboard (Settings > Variables and Secrets, Bindings). For local preview, use `.dev.vars` and the `--kv` flag.
 
 | Name | Kind | Value |
 | --- | --- | --- |
@@ -42,7 +46,7 @@ There is no `wrangler.toml`. Set these in the Cloudflare Pages dashboard (Settin
 
 ## Deploy
 
-Deploy uses the Cloudflare Pages Git integration. Set the build output directory to `public` and leave the build command empty. Every push to `main` deploys to production. Pull requests get preview deployments.
+Not set up yet. It needs `public/` and `functions/` from the later tasks. The plan is to use the Cloudflare Pages Git integration: build output directory `public`, empty build command, production deploys on push to `main`, preview deployments for pull requests.
 
 ## CI
 

@@ -6,6 +6,10 @@ describe("normalizeEmail", () => {
     expect(normalizeEmail("  Foo@Example.COM ")).toBe("foo@example.com");
   });
 
+  it("accepts ASCII K and surrounding spaces", () => {
+    expect(normalizeEmail("  K@Example.com ")).toBe("k@example.com");
+  });
+
   it("accepts plus tags, dots and subdomains", () => {
     expect(normalizeEmail("first.last+tag@sub.example.co.uk")).toBe(
       "first.last+tag@sub.example.co.uk",
@@ -72,6 +76,11 @@ describe("normalizeEmail", () => {
     ["C1 control character", "a\u0085b@example.com"],
     ["non-ASCII local part", "jos\u00e9@example.com"],
     ["non-ASCII (IDN) domain", "a@b\u00fccher.example"],
+    ["Kelvin sign (lower-cases to k) in local part", "\u212A@example.com"],
+    ["Kelvin sign (lower-cases to k) in domain", "a@\u212Aexample.com"],
+    ["Kelvin sign inside a longer local part", "a\u212Ab@example.com"],
+    ["dotted capital I (lower-cases to i + combining dot)", "\u0130@example.com"],
+    ["dotted capital I in domain", "a@\u0130example.com"],
     ["255-character address", `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(58)}.com`],
     ["65-character local part", `${"a".repeat(65)}@example.com`],
   ])("returns null for %s", (_name, raw) => {

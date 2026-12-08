@@ -18,7 +18,11 @@ const TLD = /^[a-z]{2,}$/;
  * at most 254 characters.
  */
 export function normalizeEmail(raw: string): string | null {
-  const email = raw.trim().toLowerCase();
+  const trimmed = raw.trim();
+  // Reject non-ASCII before lower-casing: some characters lower-case into ASCII
+  // (U+212A KELVIN SIGN becomes "k") and would otherwise slip through.
+  if (/[^\x00-\x7f]/.test(trimmed)) return null;
+  const email = trimmed.toLowerCase();
   if (email.length === 0 || email.length > MAX_TOTAL) return null;
 
   const parts = email.split("@");
