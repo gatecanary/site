@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TOKEN_TTL_SEC, signToken, verifyToken } from "../src/token";
 
 const secret = btoa("0123456789abcdef0123456789abcdef");
+const shortSecret = btoa("0123456789abcdef");
 const otherSecret = btoa("fedcba9876543210fedcba9876543210");
 const contactId = "b7f1c2d4-1111-4222-8333-944455556666";
 const expiresAt = 1_800_000_000;
@@ -27,6 +28,17 @@ describe("signToken", () => {
       expect(token).not.toMatch(/[+/=]/);
     }
   });
+
+  it("throws on a secret whose decoded key is shorter than 32 bytes", async () => {
+    await expect(signToken(contactId, expiresAt, shortSecret)).rejects.toThrow();
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 1.5, 0, -5])(
+    "throws on expiresAt %s",
+    async (bad) => {
+      await expect(signToken(contactId, bad, secret)).rejects.toThrow();
+    },
+  );
 
   it("throws on an empty secret", async () => {
     await expect(signToken(contactId, expiresAt, "")).rejects.toThrow();
@@ -63,14 +75,31 @@ describe("verifyToken", () => {
     expect(await verifyToken(contactId, token, expiresAt - 10, otherSecret)).toBe(false);
   });
 
-  it("rejects a token whose MAC has one changed character", async () => {
+  it("rejects a token whose MAC has one changed character (middle)", async () => {
     const token = await signToken(contactId, expiresAt, secret);
-    const dot = token.indexOf(".");
-    const last = token.slice(-1);
-    const swapped = last === "A" ? "B" : "A";
-    const tampered = token.slice(0, -1) + swapped;
-    expect(tampered.slice(0, dot)).toBe(token.slice(0, dot));
+    const i = token.indexOf(".") + 1 + 20;
+    const tampered = token.slice(0, i) + (token[i] === "A" ? "B" : "A") + token.slice(i + 1);
+    expect(tampered).not.toBe(token);
     expect(await verifyToken(contactId, tampered, expiresAt - 10, secret)).toBe(false);
+  });
+
+  it("rejects a leading-zero expiry carrying the valid MAC (canonical guard)", async () => {
+    const token = await signToken(contactId, expiresAt, secret);
+    const [exp, mac] = token.split(".") as [string, string];
+    expect(await verifyToken(contactId, `0${exp}.${mac}`, expiresAt - 10, secret)).toBe(false);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1.5])(
+    "rejects a non-integer nowSec %s",
+    async (now) => {
+      const token = await signToken(contactId, expiresAt, secret);
+      expect(await verifyToken(contactId, token, now, secret)).toBe(false);
+    },
+  );
+
+  it("rejects a secret whose decoded key is shorter than 32 bytes", async () => {
+    const token = await signToken(contactId, expiresAt, secret);
+    expect(await verifyToken(contactId, token, expiresAt - 10, shortSecret)).toBe(false);
   });
 
   it("rejects a non-canonical MAC (same bytes, different trailing bits)", async () => {
