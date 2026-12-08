@@ -1,8 +1,11 @@
 // Test fakes shared by Task 3 and Task 4. No network, no real KV.
 //
-// createFakeKV(): KVNamespace subset with get(key) and put(key, value, { expirationTtl }).
-//   kv.advance(sec) moves the fake clock forward; entries whose TTL ran out read as null.
+// createFakeKV(): KVNamespace subset with get(key) and
+//   put(key, value, { expirationTtl } | { expiration }) (expiration = absolute Unix seconds).
+//   kv.advance(sec) moves the fake clock forward; entries whose expiry passed read as null.
 //   kv.now is the fake clock in seconds (starts at 0).
+//   Like real Workers KV, put throws when expirationTtl < 60 or expiration < now + 60.
+//   kv.puts counts successful put calls.
 //
 // createFetchMock(responses): fetch replacement. `responses` is a list; call N
 //   returns responses[N] (the last one repeats). A response is { status, body? }
@@ -10,12 +13,13 @@
 //   mock.fetch is the fetch function; mock.calls records each call as
 //   { method, url, headers, body } with body parsed from JSON (undefined if none).
 
-export type FakeKV = KVNamespace & { now: number; advance(sec: number): void };
+export type FakeKV = KVNamespace & { now: number; puts: number; advance(sec: number): void };
 
 export function createFakeKV(): FakeKV {
   const store = new Map<string, { value: string; expiresAt: number | null }>();
   const kv = {
     now: 0,
+    puts: 0,
     advance(sec: number) {
       kv.now += sec;
     },
@@ -28,9 +32,23 @@ export function createFakeKV(): FakeKV {
       }
       return entry.value;
     },
-    async put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void> {
-      const ttl = options?.expirationTtl;
-      store.set(key, { value, expiresAt: ttl === undefined ? null : kv.now + ttl });
+    async put(
+      key: string,
+      value: string,
+      options?: { expirationTtl?: number; expiration?: number },
+    ): Promise<void> {
+      const { expirationTtl: ttl, expiration } = options ?? {};
+      if (ttl !== undefined && !(ttl >= 60)) {
+        throw new Error("KV PUT failed: 400 Invalid expiration_ttl of " + ttl + ". Expiration TTL must be at least 60.");
+      }
+      if (expiration !== undefined && !(expiration >= kv.now + 60)) {
+        throw new Error("KV PUT failed: 400 Invalid expiration of " + expiration + ". Expiration times must be at least 60 seconds in the future.");
+      }
+      kv.puts++;
+      store.set(key, {
+        value,
+        expiresAt: expiration ?? (ttl === undefined ? null : kv.now + ttl),
+      });
     },
   };
   return kv as unknown as FakeKV;

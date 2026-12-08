@@ -2,55 +2,190 @@ import { describe, expect, it } from "vitest";
 import { allow, hashKey } from "../src/throttle";
 import { createFakeKV } from "./fakes";
 
+const SECRET = btoa("0123456789abcdef0123456789abcdef");
+const OTHER_SECRET = btoa("fedcba9876543210fedcba9876543210");
+
+describe("fake KV (mirrors real KV limits)", () => {
+  it("throws for expirationTtl < 60 and expiration < now + 60", async () => {
+    const kv = createFakeKV();
+    kv.advance(1000);
+    await expect(kv.put("k", "v", { expirationTtl: 59 })).rejects.toThrow();
+    await expect(kv.put("k", "v", { expiration: 1059 })).rejects.toThrow();
+    await kv.put("k", "v", { expirationTtl: 60 });
+    await kv.put("k2", "v", { expiration: 1060 });
+    expect(await kv.get("k")).toBe("v");
+  });
+});
+
 describe("allow", () => {
   it("limit 1: first true, second false", async () => {
     const kv = createFakeKV();
-    expect(await allow(kv, "k", 1, 600)).toBe(true);
-    expect(await allow(kv, "k", 1, 600)).toBe(false);
+    expect(await allow(kv, "k", 1, 600, kv.now)).toBe(true);
+    expect(await allow(kv, "k", 1, 600, kv.now)).toBe(false);
   });
 
   it("allows up to the limit, then blocks", async () => {
     const kv = createFakeKV();
     const results = [];
-    for (let i = 0; i < 7; i++) results.push(await allow(kv, "ip", 5, 600));
+    for (let i = 0; i < 7; i++) results.push(await allow(kv, "ip", 5, 600, kv.now));
     expect(results).toEqual([true, true, true, true, true, false, false]);
   });
 
-  it("starts a new window once the TTL ran out", async () => {
+  it("is a fixed window: 5 posts, one every 540 s, limit 5 / 600 s, are all allowed", async () => {
     const kv = createFakeKV();
-    expect(await allow(kv, "k", 1, 600)).toBe(true);
-    kv.advance(599);
-    expect(await allow(kv, "k", 1, 600)).toBe(false);
-    kv.advance(1);
-    expect(await allow(kv, "k", 1, 600)).toBe(true);
+    kv.advance(1_000_000);
+    const results = [];
+    for (let i = 0; i < 5; i++) {
+      results.push(await allow(kv, "ip", 5, 600, kv.now));
+      kv.advance(540);
+    }
+    // t = 0, 540, 1080, 1620, 2160: windows [0,600) [600,1200) ...: every post is allowed
+    expect(results).toEqual([true, true, true, true, true]);
   });
 
-  it("blocked calls do not extend the window", async () => {
+  it("6 posts inside one 600 s window: the 6th is blocked", async () => {
     const kv = createFakeKV();
-    await allow(kv, "k", 1, 600);
+    kv.advance(1_000_000);
+    const results = [];
+    for (let i = 0; i < 6; i++) {
+      results.push(await allow(kv, "ip", 5, 600, kv.now));
+      kv.advance(100);
+    }
+    expect(results).toEqual([true, true, true, true, true, false]);
+  });
+
+  it("later calls keep the window end set by the first call", async () => {
+    const kv = createFakeKV();
+    kv.advance(1_000_000);
+    await allow(kv, "ip", 5, 600, kv.now); // windowEnd = start + 600
     kv.advance(300);
-    expect(await allow(kv, "k", 1, 600)).toBe(false);
+    await allow(kv, "ip", 5, 600, kv.now);
+    kv.advance(299); // 1 s before windowEnd
+    expect(await allow(kv, "ip", 1, 600, kv.now)).toBe(false); // count 2 >= 1
+    expect(JSON.parse((await kv.get("ip")) as string)).toEqual({ count: 2, windowEnd: 1_000_600 });
+  });
+
+  it("starts a new window at windowEnd", async () => {
+    const kv = createFakeKV();
+    expect(await allow(kv, "k", 1, 600, kv.now)).toBe(true);
+    kv.advance(599);
+    expect(await allow(kv, "k", 1, 600, kv.now)).toBe(false);
+    kv.advance(1);
+    expect(await allow(kv, "k", 1, 600, kv.now)).toBe(true);
+  });
+
+  it("a new window starts even when KV still holds the old entry (clock vs. KV expiry skew)", async () => {
+    const kv = createFakeKV();
+    await allow(kv, "k", 1, 600, 0);
+    // KV entry is still there (fake clock did not move) but nowSec is past windowEnd
+    expect(await allow(kv, "k", 1, 600, 600)).toBe(true);
+  });
+
+  it("blocked calls do not write", async () => {
+    const kv = createFakeKV();
+    await allow(kv, "k", 1, 600, kv.now);
+    expect(kv.puts).toBe(1);
     kv.advance(300);
-    expect(await allow(kv, "k", 1, 600)).toBe(true);
+    expect(await allow(kv, "k", 1, 600, kv.now)).toBe(false);
+    expect(kv.puts).toBe(1);
+    kv.advance(300);
+    expect(await allow(kv, "k", 1, 600, kv.now)).toBe(true);
+  });
+
+  it("writes the absolute window end with `expiration`, not a TTL", async () => {
+    const kv = createFakeKV();
+    kv.advance(5000);
+    const calls: unknown[] = [];
+    const spy = { ...kv, get: kv.get, put: async (k: string, v: string, o?: unknown) => { calls.push(o); return kv.put(k, v, o as never); } } as unknown as typeof kv;
+    await allow(spy, "k", 5, 600, 5000);
+    await allow(spy, "k", 5, 600, 5200);
+    expect(calls).toEqual([{ expiration: 5600 }, { expiration: 5600 }]);
+  });
+
+  it("near the end of a window the KV expiry is pushed to now + 60, the window end stays", async () => {
+    const kv = createFakeKV();
+    kv.advance(5000);
+    await allow(kv, "k", 5, 600, 5000); // windowEnd 5600
+    kv.advance(570); // 30 s left: KV would reject expiration 5600
+    expect(await allow(kv, "k", 5, 600, kv.now)).toBe(true);
+    expect(JSON.parse((await kv.get("k")) as string)).toEqual({ count: 2, windowEnd: 5600 });
+    kv.advance(30);
+    expect(await allow(kv, "k", 2, 600, kv.now)).toBe(true); // new window
+  });
+
+  it("a window shorter than 60 s does not make KV throw", async () => {
+    const kv = createFakeKV();
+    kv.advance(5000);
+    expect(await allow(kv, "k", 1, 30, kv.now)).toBe(true);
+    kv.advance(10);
+    expect(await allow(kv, "k", 1, 30, kv.now)).toBe(false);
+    kv.advance(20);
+    expect(await allow(kv, "k", 1, 30, kv.now)).toBe(true);
+  });
+
+  it.each(["garbage", "NaN", "{}", '{"count":"x","windowEnd":9999}', '{"count":-1,"windowEnd":9999}', '{"count":1}', "null", "3", '{"count":1.5,"windowEnd":9999}'])(
+    "a stored value %j starts a fresh window",
+    async (stored) => {
+      const kv = createFakeKV();
+      await kv.put("k", stored, { expirationTtl: 600 });
+      expect(await allow(kv, "k", 1, 600, 0)).toBe(true);
+      expect(JSON.parse((await kv.get("k")) as string)).toEqual({ count: 1, windowEnd: 600 });
+      expect(await allow(kv, "k", 1, 600, 0)).toBe(false);
+    },
+  );
+
+  it("rejects a non-integer clock or a non-positive window", async () => {
+    const kv = createFakeKV();
+    await expect(allow(kv, "k", 1, 600, 1.5)).rejects.toThrow();
+    await expect(allow(kv, "k", 1, 600, Number.NaN)).rejects.toThrow();
+    await expect(allow(kv, "k", 1, 0, 0)).rejects.toThrow();
+  });
+
+  it("propagates KV errors (callers map them to /error)", async () => {
+    const kv = createFakeKV();
+    const failing = { get: async () => null, put: async () => { throw new Error("KV PUT failed: 429"); } } as unknown as typeof kv;
+    await expect(allow(failing, "k", 1, 600, 0)).rejects.toThrow("429");
   });
 
   it("keeps keys apart", async () => {
     const kv = createFakeKV();
-    expect(await allow(kv, "a", 1, 600)).toBe(true);
-    expect(await allow(kv, "b", 1, 600)).toBe(true);
+    expect(await allow(kv, "a", 1, 600, kv.now)).toBe(true);
+    expect(await allow(kv, "b", 1, 600, kv.now)).toBe(true);
   });
 });
 
 describe("hashKey", () => {
-  it("is prefix:hex(SHA-256) without the raw value", async () => {
-    const key = await hashKey("email", "a@b.co");
+  it("is prefix:hex(HMAC-SHA256) without the raw value", async () => {
+    const key = await hashKey("email", "a@b.co", SECRET);
     expect(key).toMatch(/^email:[0-9a-f]{64}$/);
     expect(key).not.toContain("@");
   });
 
-  it("is stable and differs per value and prefix", async () => {
-    expect(await hashKey("email", "a@b.co")).toBe(await hashKey("email", "a@b.co"));
-    expect(await hashKey("email", "a@b.co")).not.toBe(await hashKey("email", "c@b.co"));
-    expect(await hashKey("email", "a@b.co")).not.toBe(await hashKey("ip", "a@b.co"));
+  it("matches an independent HMAC-SHA256 computation", async () => {
+    const raw = Uint8Array.from(atob(SECRET), (c) => c.charCodeAt(0));
+    const k = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("a@b.co")));
+    const hex = Array.from(mac, (b) => b.toString(16).padStart(2, "0")).join("");
+    expect(await hashKey("email", "a@b.co", SECRET)).toBe(`email:${hex}`);
+  });
+
+  it("is stable and differs per value, prefix and secret", async () => {
+    const base = await hashKey("email", "a@b.co", SECRET);
+    expect(await hashKey("email", "a@b.co", SECRET)).toBe(base);
+    expect(await hashKey("email", "c@b.co", SECRET)).not.toBe(base);
+    expect(await hashKey("ip", "a@b.co", SECRET)).not.toBe(base);
+    expect(await hashKey("email", "a@b.co", OTHER_SECRET)).not.toBe(base);
+  });
+
+  it("is not a plain SHA-256 of the value", async () => {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("a@b.co")));
+    const hex = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+    expect(await hashKey("email", "a@b.co", SECRET)).not.toBe(`email:${hex}`);
+  });
+
+  it("rejects an empty, short or invalid-base64 secret like token.ts", async () => {
+    await expect(hashKey("email", "a@b.co", "")).rejects.toThrow();
+    await expect(hashKey("email", "a@b.co", btoa("0123456789abcdef"))).rejects.toThrow();
+    await expect(hashKey("email", "a@b.co", "***not base64***")).rejects.toThrow();
   });
 });

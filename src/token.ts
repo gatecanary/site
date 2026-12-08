@@ -4,7 +4,8 @@ const MIN_KEY_BYTES = 32;
 
 const encoder = new TextEncoder();
 
-async function importKey(secret: string, usage: "sign" | "verify"): Promise<CryptoKey> {
+/** Decodes the base64 secret (at least 32 bytes) into an HMAC-SHA-256 key. Throws on a bad secret. */
+export async function importKey(secret: string, usage: "sign" | "verify"): Promise<CryptoKey> {
   if (secret === "") throw new Error("empty secret");
   const raw = Uint8Array.from(atob(secret), (c) => c.charCodeAt(0));
   if (raw.length < MIN_KEY_BYTES) throw new Error("secret too short");
