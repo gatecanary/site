@@ -291,7 +291,7 @@ describe("handleSignup: double submit (KV 1 write/s per key)", () => {
 
   it("stale KV reads (second POST sees no count): both /thanks, one mail", async () => {
     const { mock, deps } = setup([NOT_FOUND, CREATED, SENT, CONTACT(true), SENT]);
-    kv.get = async () => null; // an edge location that has not seen the first writes
+    kv.get = (async () => null) as unknown as FakeKV["get"]; // an edge location that has not seen the first writes
     const first = await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), deps);
     const second = await handleSignup(signupReq({ email: "foo@example.com" }), makeEnv(), deps);
     expectRedirect(first, "/thanks");
@@ -475,7 +475,7 @@ describe("handleConfirm", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toContain("text/html");
     expectHeaders(res);
-    expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+    // The CSP comes from functions/api/_middleware.ts (test/middleware.test.ts).
     const html = await res.text();
     expect(html).toContain('<form method="post" action="/api/confirm">');
     expect(html).toContain(`name="t" value="${t}"`);
@@ -566,5 +566,13 @@ describe("confirmPage", () => {
     expect(html).toContain('<link rel="stylesheet" href="/style.css">');
     expect(html).toContain('name="id"');
     expect(html).toContain('type="hidden"');
+  });
+
+  it("has the same skip link, brand header and footer as the static pages", () => {
+    const html = confirmPage("c1", "t");
+    expect(html).toContain('<a class="skip" href="#main">Skip to content</a>');
+    expect(html).toContain('<header><a class="brand" href="/">gatecanary</a></header>');
+    expect(html).toContain('<main id="main">');
+    expect(html).toContain('<footer>\n<p><a href="/privacy">Privacy</a> · © gatecanary</p>\n</footer>');
   });
 });

@@ -19,7 +19,6 @@ const DAY_LIMIT = 3;
 // whether an address is already on the list.
 const MIN_THANKS_MS = 1500;
 const SECURITY_HEADERS = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
-const PAGE_CSP = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -189,7 +188,6 @@ export async function handleConfirm(request: Request, env: Env, deps: Deps): Pro
         headers: {
           ...SECURITY_HEADERS,
           "Content-Type": "text/html; charset=utf-8",
-          "Content-Security-Policy": PAGE_CSP,
         },
       });
     }
