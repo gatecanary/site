@@ -102,18 +102,23 @@ export function createResend(apiKey: string, fetchFn: typeof fetch = fetch) {
       return id;
     },
 
-    // Contacts are global and can be outside the waitlist segment: list the
-    // contact's segments and add it only when the segment is missing.
-    async ensureInSegment(contactId: string, segmentId: string): Promise<void> {
-      const base = `/contacts/${encodeURIComponent(contactId)}/segments`;
-      const listTemplate = "/contacts/:id/segments";
-      const list = await json(await call("GET", base, listTemplate), "GET", listTemplate);
-      if (!Array.isArray(list.data)) throw new ResendError(0, "GET", listTemplate);
-      const member = list.data.some(
+    // Contacts are global and can be outside the waitlist segment.
+    async inSegment(contactId: string, segmentId: string): Promise<boolean> {
+      const template = "/contacts/:id/segments";
+      const res = await call("GET", `/contacts/${encodeURIComponent(contactId)}/segments`, template);
+      const list = await json(res, "GET", template);
+      if (!Array.isArray(list.data)) throw new ResendError(0, "GET", template);
+      return list.data.some(
         (s: unknown) => s !== null && typeof s === "object" && (s as { id?: unknown }).id === segmentId,
       );
-      if (member) return;
-      await call("POST", `${base}/${encodeURIComponent(segmentId)}`, "/contacts/:id/segments/:segment");
+    },
+
+    async addToSegment(contactId: string, segmentId: string): Promise<void> {
+      await call(
+        "POST",
+        `/contacts/${encodeURIComponent(contactId)}/segments/${encodeURIComponent(segmentId)}`,
+        "/contacts/:id/segments/:segment",
+      );
     },
 
     async setSubscribed(contactId: string, subscribed: boolean): Promise<void> {

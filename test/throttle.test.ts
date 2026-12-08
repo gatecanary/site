@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { allow, hashKey, release } from "../src/throttle";
+import { allow, hashKey, release, reserve } from "../src/throttle";
 import { createFakeKV } from "./fakes";
 
 const SECRET = btoa("0123456789abcdef0123456789abcdef");
@@ -206,11 +206,13 @@ describe("allow", () => {
 describe("release", () => {
   it("gives back exactly one call, not the whole window", async () => {
     const kv = createFakeKV();
+    let end: number | null = null;
     for (let i = 0; i < 3; i++) {
-      await allow(kv, "day", 3, 86400, kv.now);
+      end = await reserve(kv, "day", 3, 86400, kv.now);
       kv.advance(1);
     }
-    await release(kv, "day", kv.now);
+    expect(end).toBe(86400);
+    await release(kv, "day", kv.now, end as number);
     expect(JSON.parse((await kv.get("day")) as string)).toEqual({ count: 2, windowEnd: 86400 });
     kv.advance(1);
     expect(await allow(kv, "day", 3, 86400, kv.now)).toBe(true);
@@ -218,19 +220,38 @@ describe("release", () => {
     expect(await allow(kv, "day", 3, 86400, kv.now)).toBe(false);
   });
 
+  it("never decrements a newer window (another request's reservation)", async () => {
+    const kv = createFakeKV();
+    kv.advance(599);
+    const a = await reserve(kv, "mail", 1, 600, 0); // A's window ends at 600
+    kv.advance(2); // t = 601: A's window is over
+    const b = await reserve(kv, "mail", 1, 600, 601); // B opens a new window
+    expect(b).toBe(1201);
+    kv.advance(3);
+    await release(kv, "mail", 604, a as number); // A rolls back late
+    expect(JSON.parse((await kv.get("mail")) as string)).toEqual({ count: 1, windowEnd: 1201 });
+  });
+
   it("does nothing for a missing, expired or empty window", async () => {
     const kv = createFakeKV();
-    await release(kv, "none", 0);
+    await release(kv, "none", 0, 600);
     expect(kv.puts).toBe(0);
-    await allow(kv, "k", 1, 600, 0);
+    const end = await reserve(kv, "k", 1, 600, 0);
     kv.advance(600);
-    await release(kv, "k", 600);
+    await release(kv, "k", 600, end as number);
     expect(kv.puts).toBe(1);
+  });
+
+  it("reserve returns null when blocked", async () => {
+    const kv = createFakeKV();
+    expect(await reserve(kv, "k", 1, 600, 0)).toBe(600);
+    kv.advance(1);
+    expect(await reserve(kv, "k", 1, 600, 1)).toBeNull();
   });
 
   it("is best effort: KV errors are swallowed", async () => {
     const failing = { get: async () => { throw new Error("KV down"); }, put: async () => {} } as unknown as KVNamespace;
-    await expect(release(failing, "k", 0)).resolves.toBeUndefined();
+    await expect(release(failing, "k", 0, 600)).resolves.toBeUndefined();
   });
 });
 

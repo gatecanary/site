@@ -230,14 +230,25 @@ describe("handleSignup", () => {
     expect(mock.calls.filter((c) => c.method === "POST" && c.url.endsWith("/emails"))).toHaveLength(2);
   });
 
-  it("an existing contact outside the waitlist segment is added to it", async () => {
-    const mock = createFetchMock([CONTACT(true), SENT], { segments: ["other-seg"] });
+  it("a subscribed contact outside the waitlist is NOT added at signup: it gets a confirm mail", async () => {
+    const mock = createFetchMock([CONTACT(false), SENT], { segments: ["other-seg"] });
     const deps = { resend: createResend(API_KEY, mock.fetch), now: () => nowMs, sleep: async () => {} };
     expectRedirect(await signup(signupReq({ email: "foo@example.com" }), makeEnv(), deps), "/thanks");
+    expect(mock.segmentCalls.map((c) => `${c.method} ${c.url}`)).toEqual(["GET https://api.resend.com/contacts/c1/segments"]);
+    expect(mock.calls.filter((c) => c.url.endsWith("/emails"))).toHaveLength(1);
+  });
+
+  it("the signed confirm POST adds a contact that is outside the waitlist, then subscribes it", async () => {
+    const mock = createFetchMock([{ status: 200, body: { id: "c1" } }], { segments: ["other-seg"] });
+    const deps = { resend: createResend(API_KEY, mock.fetch), now: () => nowMs, sleep: async () => {} };
+    const t = await signToken("c1", START_MS / 1000 + 600, SECRET);
+    const req = new Request(`${SITE}/api/confirm`, { method: "POST", body: new URLSearchParams({ id: "c1", t }) });
+    expectRedirect(await handleConfirm(req, makeEnv(), deps), "/confirmed");
     expect(mock.segmentCalls.map((c) => `${c.method} ${c.url}`)).toEqual([
       "GET https://api.resend.com/contacts/c1/segments",
       "POST https://api.resend.com/contacts/c1/segments/aud-1",
     ]);
+    expect(mock.calls.map((c) => `${c.method} ${c.url}`)).toEqual(["PATCH https://api.resend.com/contacts/c1"]);
   });
 
   it("an existing contact already in the waitlist segment is not added again; a new contact needs no segment call", async () => {

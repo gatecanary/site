@@ -2,7 +2,7 @@ import { confirmPage, escapeHtml } from "./confirm-page";
 import { normalizeEmail } from "./email";
 import type { Env } from "./env";
 import { createResend, ResendError } from "./resend";
-import { allow, hashKey, release } from "./throttle";
+import { allow, hashKey, release, reserve } from "./throttle";
 import { importKey, signToken, TOKEN_TTL_SEC, verifyToken } from "./token";
 
 type Deps = {
@@ -130,33 +130,41 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
 
     let contact: { id: string; unsubscribed: boolean } | null = await deps.resend.getContact(email);
     // Contacts are global: one that already exists may be outside the waitlist segment.
-    if (contact !== null) await deps.resend.ensureInSegment(contact.id, env.RESEND_AUDIENCE_ID);
+    let member = false;
     if (contact === null) {
       try {
         contact = { id: await deps.resend.createContact(env.RESEND_AUDIENCE_ID, email), unsubscribed: true };
+        member = true; // created in the waitlist segment, unsubscribed until confirmed
       } catch (error) {
         // A parallel duplicate submit can create it first (4xx): look it up once more.
         if (!(error instanceof ResendError && error.status >= 400 && error.status < 500)) throw error;
         contact = await deps.resend.getContact(email);
         if (contact === null) throw error;
+        member = await deps.resend.inSegment(contact.id, env.RESEND_AUDIENCE_ID);
       }
+    } else {
+      member = await deps.resend.inSegment(contact.id, env.RESEND_AUDIENCE_ID);
     }
-    if (!contact.unsubscribed) return await thanks(started, deps);
+    // Done only for a contact that is subscribed AND already on the waitlist. Everyone else
+    // gets a confirm mail: waitlist membership changes only after the signed confirm POST.
+    if (!contact.unsubscribed && member) return await thanks(started, deps);
 
     const mailKey = await at("secret", () => hashKey("mail", email, env.CONFIRM_SECRET));
     const dayKey = await at("secret", () => hashKey("mail-day", email, env.CONFIRM_SECRET));
-    if (!(await at("kv", () => allow(kv, mailKey, 1, WINDOW_SEC, nowSec)))) return await thanks(started, deps);
-    let day: boolean;
+    const mailWindow = await at("kv", () => reserve(kv, mailKey, 1, WINDOW_SEC, nowSec));
+    if (mailWindow === null) return await thanks(started, deps);
+    let dayWindow: number | null;
     try {
-      day = await at("kv", () => allow(kv, dayKey, DAY_LIMIT, DAY_SEC, nowSec));
+      dayWindow = await at("kv", () => reserve(kv, dayKey, DAY_LIMIT, DAY_SEC, nowSec));
     } catch (error) {
       // The daily step failed after the 10-minute slot was taken: give that slot back
       // (after the KV write gap, like below).
       await deps.sleep(KV_WRITE_GAP_MS);
-      await release(kv, mailKey, Math.floor(deps.now() / 1000));
+      await release(kv, mailKey, Math.floor(deps.now() / 1000), mailWindow);
       throw error;
     }
-    if (!day) return await thanks(started, deps);
+    if (dayWindow === null) return await thanks(started, deps);
+    const reservedDay = dayWindow;
 
     try {
       const token = await at("token", () => signToken(contact.id, nowSec + TOKEN_TTL_SEC, env.CONFIRM_SECRET));
@@ -169,7 +177,7 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
       // second write to a key within about 1 s of the reservation.
       await deps.sleep(KV_WRITE_GAP_MS);
       const at2 = Math.floor(deps.now() / 1000);
-      await Promise.all([release(kv, mailKey, at2), release(kv, dayKey, at2)]);
+      await Promise.all([release(kv, mailKey, at2, mailWindow), release(kv, dayKey, at2, reservedDay)]);
       throw error;
     }
     return await thanks(started, deps);
@@ -180,7 +188,7 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
 
 export async function handleConfirm(request: Request, env: Env, deps: Deps): Promise<Response> {
   try {
-    requireEnv(env, ["RESEND_API_KEY", "CONFIRM_SECRET"]);
+    requireEnv(env, ["RESEND_API_KEY", "RESEND_AUDIENCE_ID", "CONFIRM_SECRET"]);
     // verifyToken answers false for a bad secret; check it first so a misconfiguration is /error.
     await at("secret", () => importKey(env.CONFIRM_SECRET, "verify"));
     const post = request.method === "POST";
@@ -207,6 +215,10 @@ export async function handleConfirm(request: Request, env: Env, deps: Deps): Pro
           "Content-Type": "text/html; charset=utf-8",
         },
       });
+    }
+    // The signed confirm POST is the only place that adds a contact to the waitlist.
+    if (!(await deps.resend.inSegment(id, env.RESEND_AUDIENCE_ID))) {
+      await deps.resend.addToSegment(id, env.RESEND_AUDIENCE_ID);
     }
     await deps.resend.setSubscribed(id, true);
     return redirect("/confirmed");

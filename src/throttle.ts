@@ -62,11 +62,25 @@ export async function allow(
   windowSec: number,
   nowSec: number,
 ): Promise<boolean> {
+  return (await reserve(kv, key, limit, windowSec, nowSec)) !== null;
+}
+
+/**
+ * Same as `allow`, but returns the reserved window's end (its identity) instead of
+ * true, or null when blocked. Pass that end to `release` to give back this reservation.
+ */
+export async function reserve(
+  kv: KVNamespace,
+  key: string,
+  limit: number,
+  windowSec: number,
+  nowSec: number,
+): Promise<number | null> {
   if (!Number.isSafeInteger(nowSec)) throw new Error("invalid nowSec");
   if (!Number.isSafeInteger(windowSec) || windowSec <= 0) throw new Error("invalid windowSec");
   const stored = parseWindow(await kv.get(key));
   const current = stored !== null && stored.windowEnd > nowSec ? stored : null;
-  if (current !== null && current.count >= limit) return false;
+  if (current !== null && current.count >= limit) return null;
   const next: Window = current
     ? { count: current.count + 1, windowEnd: current.windowEnd }
     : { count: 1, windowEnd: nowSec + windowSec };
@@ -76,20 +90,21 @@ export async function allow(
     if (!isWriteRateLimit(error)) throw error;
     // Fixed label and error name only: never the key, the message or request data.
     console.error("kv put refused", error instanceof Error ? error.name : "unknown");
-    return false;
+    return null;
   }
-  return true;
+  return next.windowEnd;
 }
 
 /**
- * Gives back one call that `allow` counted in the current window (count − 1), so
- * a request that failed after its reservation does not use up the quota. Nothing
- * happens when the window is gone or empty. Best effort: errors are swallowed.
+ * Gives back one call that `reserve` counted (count − 1), so a request that failed
+ * after its reservation does not use up the quota. `windowEnd` is what `reserve`
+ * returned: a newer window (another request's) is never touched. Nothing happens
+ * when the window is gone, empty or a different one. Best effort: errors are swallowed.
  */
-export async function release(kv: KVNamespace, key: string, nowSec: number): Promise<void> {
+export async function release(kv: KVNamespace, key: string, nowSec: number, windowEnd: number): Promise<void> {
   try {
     const stored = parseWindow(await kv.get(key));
-    if (stored === null || stored.windowEnd <= nowSec || stored.count <= 0) return;
+    if (stored === null || stored.windowEnd !== windowEnd || stored.windowEnd <= nowSec || stored.count <= 0) return;
     await putWindow(kv, key, { count: stored.count - 1, windowEnd: stored.windowEnd }, nowSec);
   } catch {
     // best effort: a lost release only makes the throttle stricter
