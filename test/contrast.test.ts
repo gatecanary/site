@@ -27,6 +27,7 @@ function contrast(a: string, b: string): number {
 
 const pairs: [string, string][] = [
   ["fg", "bg"],
+  ["accent", "bg"],
   ["muted", "bg"],
   ["accent-fg", "accent"],
   ["term-fg", "term-bg"],
@@ -35,12 +36,12 @@ const pairs: [string, string][] = [
   ["masked", "term-bg"],
 ];
 
-describe("WCAG AA text contrast (>= 4.5:1)", () => {
+describe("WCAG AA contrast (text and links >= 4.5:1)", () => {
   it.each(pairs)("--%s on --%s", (fg, bg) => {
     expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("the focus ring (--accent) is >= 3:1 on --bg", () => {
-    expect(contrast(color("accent"), color("bg"))).toBeGreaterThanOrEqual(3);
+  it("the input border (--field-border) is >= 3:1 on --bg (UI component)", () => {
+    expect(contrast(color("field-border"), color("bg"))).toBeGreaterThanOrEqual(3);
   });
 });

@@ -55,7 +55,8 @@ Founder steps:
 3. Pages > Settings > Variables and Secrets (Production): `RESEND_API_KEY` (secret), `CONFIRM_SECRET` (secret; `openssl rand -base64 32`), `RESEND_AUDIENCE_ID`, `SITE_URL`, `FROM_EMAIL`. Then redeploy.
 4. Pages > Custom domains: `gatecanary.dev` and `www.gatecanary.dev`. Add a redirect rule from `www.gatecanary.dev` to `gatecanary.dev`.
 5. Pages > Metrics: enable Web Analytics.
-6. Review the copy on the preview URL, then run one live signup and confirm.
+6. Cloudflare > SSL/TLS > Edge Certificates: enable HSTS for `gatecanary.dev` (after HTTPS works on both hostnames).
+7. Review the copy on the preview URL, then run one live signup and confirm.
 
 ## CI
 

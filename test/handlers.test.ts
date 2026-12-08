@@ -76,7 +76,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("handleSignup", () => {
   it("honeypot filled: nothing happens, 303 /thanks", async () => {
     const { mock, deps } = setup([SENT]);
-    const res = await handleSignup(signupReq({ email: "foo@example.com", website: "x" }), makeEnv(), deps);
+    const res = await handleSignup(signupReq({ email: "foo@example.com", gc_hp: "x" }), makeEnv(), deps);
     expectRedirect(res, "/thanks");
     expect(mock.calls).toHaveLength(0);
     expect(kv.puts).toBe(0);
@@ -85,10 +85,10 @@ describe("handleSignup", () => {
   it("IP over 5 per 10 min: nothing happens, 303 /thanks", async () => {
     const { mock, deps } = setup([CONTACT(false)]);
     for (let i = 0; i < 5; i++) {
-      expectRedirect(await handleSignup(signupReq({ email: "foo@example.com", website: "" }), makeEnv(), deps), "/thanks");
+      expectRedirect(await handleSignup(signupReq({ email: "foo@example.com", gc_hp: "" }), makeEnv(), deps), "/thanks");
     }
     expect(mock.calls).toHaveLength(5);
-    const res = await handleSignup(signupReq({ email: "foo@example.com", website: "" }), makeEnv(), deps);
+    const res = await handleSignup(signupReq({ email: "foo@example.com", gc_hp: "" }), makeEnv(), deps);
     expectRedirect(res, "/thanks");
     expect(mock.calls).toHaveLength(5);
   });
@@ -279,7 +279,7 @@ describe("handleSignup: response timing (I1)", () => {
       expectRedirect(res, "/thanks");
       return sleeps;
     };
-    expect(await run([SENT], { email: "foo@example.com", website: "x" })).toEqual([MIN]);
+    expect(await run([SENT], { email: "foo@example.com", gc_hp: "x" })).toEqual([MIN]);
     expect(await run([CONTACT(false)], { email: "foo@example.com" })).toEqual([MIN]);
     expect(await run([CONTACT(true), SENT], { email: "foo@example.com" })).toEqual([MIN]);
     expect(await run([NOT_FOUND, CREATED, SENT], { email: "foo@example.com" })).toEqual([MIN]);

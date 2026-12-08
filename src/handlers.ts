@@ -114,7 +114,7 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
     requireEnv(env, ["RESEND_API_KEY", "RESEND_AUDIENCE_ID", "CONFIRM_SECRET", "SITE_URL", "FROM_EMAIL", "WAITLIST_KV"]);
     const kv = env.WAITLIST_KV;
     const form = await readForm(request);
-    if (field(form, "website") !== "") return await thanks(started, deps);
+    if (field(form, "gc_hp") !== "") return await thanks(started, deps);
 
     const nowSec = Math.floor(deps.now() / 1000);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
