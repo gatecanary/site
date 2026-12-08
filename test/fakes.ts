@@ -4,7 +4,8 @@
 //   put(key, value, { expirationTtl } | { expiration }) (expiration = absolute Unix seconds).
 //   kv.advance(sec) moves the fake clock forward; entries whose expiry passed read as null.
 //   kv.now is the fake clock in seconds (starts at 0).
-//   Like real Workers KV, put throws when expirationTtl < 60 or expiration < now + 60.
+//   Like real Workers KV, put throws when expirationTtl < 60 or expiration < now + 60,
+//   and throws (429) on a second put to the same key less than 1 s of fake time after the last one.
 //   kv.puts counts successful put calls.
 //   delete(key) removes an entry.
 //
@@ -18,6 +19,7 @@ export type FakeKV = KVNamespace & { now: number; puts: number; advance(sec: num
 
 export function createFakeKV(): FakeKV {
   const store = new Map<string, { value: string; expiresAt: number | null }>();
+  const lastPut = new Map<string, number>();
   const kv = {
     now: 0,
     puts: 0,
@@ -48,6 +50,11 @@ export function createFakeKV(): FakeKV {
       if (expiration !== undefined && !(expiration >= kv.now + 60)) {
         throw new Error("KV PUT failed: 400 Invalid expiration of " + expiration + ". Expiration times must be at least 60 seconds in the future.");
       }
+      const last = lastPut.get(key);
+      if (last !== undefined && kv.now - last < 1) {
+        throw new Error("KV PUT failed: 429 Too Many Requests (1 write per second to the same key)");
+      }
+      lastPut.set(key, kv.now);
       kv.puts++;
       store.set(key, {
         value,

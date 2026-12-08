@@ -35,9 +35,12 @@ const KV_MIN_LEAD_SEC = 60;
  * Calls over the limit write nothing. A missing, expired or unreadable stored
  * value starts a fresh window.
  *
- * It can throw: KV errors, and KV write rate limits (about 1 write per second
- * per key). Callers must catch and map that to /error with a fixed message;
- * they must not leak the error text.
+ * A failed `get` always throws (fail closed). A failed `put` after a successful
+ * `get` is the KV write rate limit (about 1 write per second per key, error 429):
+ * another request is writing this key right now. `onPutError` is then returned
+ * (true: let this call through, false: block it). Without `onPutError` the error
+ * is thrown. Callers must catch what is thrown and map it to /error with a fixed
+ * message; they must not leak the error text.
  */
 export async function allow(
   kv: KVNamespace,
@@ -45,6 +48,7 @@ export async function allow(
   limit: number,
   windowSec: number,
   nowSec: number,
+  onPutError?: boolean,
 ): Promise<boolean> {
   if (!Number.isSafeInteger(nowSec)) throw new Error("invalid nowSec");
   if (!Number.isSafeInteger(windowSec) || windowSec <= 0) throw new Error("invalid windowSec");
@@ -56,9 +60,14 @@ export async function allow(
     : { count: 1, windowEnd: nowSec + windowSec };
   // The stored windowEnd decides the window. The KV expiry is only cleanup, so
   // it may be later than windowEnd when KV would reject an earlier time.
-  await kv.put(key, JSON.stringify(next), {
-    expiration: Math.max(next.windowEnd, nowSec + KV_MIN_LEAD_SEC),
-  });
+  try {
+    await kv.put(key, JSON.stringify(next), {
+      expiration: Math.max(next.windowEnd, nowSec + KV_MIN_LEAD_SEC),
+    });
+  } catch (error) {
+    if (onPutError === undefined) throw error;
+    return onPutError;
+  }
   return true;
 }
 

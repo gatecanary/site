@@ -119,7 +119,11 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
     const nowSec = Math.floor(deps.now() / 1000);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const ipKey = await at("secret", () => hashKey("ip", ipBucket(ip), env.CONFIRM_SECRET));
-    if (!(await at("kv", () => allow(kv, ipKey, IP_LIMIT, WINDOW_SEC, nowSec)))) return await thanks(started, deps);
+    // KV allows 1 write per second per key. When a put is refused after a good read, a
+    // parallel request (a double click) is writing the same key: the IP counter is best
+    // effort, so go on; for the mail keys the earlier request is already sending, so answer
+    // /thanks without a second mail.
+    if (!(await at("kv", () => allow(kv, ipKey, IP_LIMIT, WINDOW_SEC, nowSec, true)))) return await thanks(started, deps);
 
     const email = normalizeEmail(field(form, "email"));
     if (email === null) return redirect("/invalid");
@@ -139,8 +143,8 @@ export async function handleSignup(request: Request, env: Env, deps: Deps): Prom
 
     const mailKey = await at("secret", () => hashKey("mail", email, env.CONFIRM_SECRET));
     const dayKey = await at("secret", () => hashKey("mail-day", email, env.CONFIRM_SECRET));
-    if (!(await at("kv", () => allow(kv, mailKey, 1, WINDOW_SEC, nowSec)))) return await thanks(started, deps);
-    if (!(await at("kv", () => allow(kv, dayKey, DAY_LIMIT, DAY_SEC, nowSec)))) return await thanks(started, deps);
+    if (!(await at("kv", () => allow(kv, mailKey, 1, WINDOW_SEC, nowSec, false)))) return await thanks(started, deps);
+    if (!(await at("kv", () => allow(kv, dayKey, DAY_LIMIT, DAY_SEC, nowSec, false)))) return await thanks(started, deps);
 
     try {
       const token = await at("token", () => signToken(contact.id, nowSec + TOKEN_TTL_SEC, env.CONFIRM_SECRET));

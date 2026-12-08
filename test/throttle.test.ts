@@ -27,7 +27,10 @@ describe("allow", () => {
   it("allows up to the limit, then blocks", async () => {
     const kv = createFakeKV();
     const results = [];
-    for (let i = 0; i < 7; i++) results.push(await allow(kv, "ip", 5, 600, kv.now));
+    for (let i = 0; i < 7; i++) {
+      results.push(await allow(kv, "ip", 5, 600, kv.now));
+      kv.advance(1); // real KV allows 1 write per second per key
+    }
     expect(results).toEqual([true, true, true, true, true, false, false]);
   });
 
@@ -80,6 +83,7 @@ describe("allow", () => {
   it("a new window starts even when KV still holds the old entry (clock vs. KV expiry skew)", async () => {
     const kv = createFakeKV();
     await allow(kv, "k", 1, 600, 0);
+    kv.advance(1);
     // KV entry is still there (fake clock did not move) but nowSec is past windowEnd
     expect(await allow(kv, "k", 1, 600, 600)).toBe(true);
   });
@@ -101,6 +105,7 @@ describe("allow", () => {
     const calls: unknown[] = [];
     const spy = { ...kv, get: kv.get, put: async (k: string, v: string, o?: unknown) => { calls.push(o); return kv.put(k, v, o as never); } } as unknown as typeof kv;
     await allow(spy, "k", 5, 600, 5000);
+    kv.advance(1);
     await allow(spy, "k", 5, 600, 5200);
     expect(calls).toEqual([{ expiration: 5600 }, { expiration: 5600 }]);
   });
@@ -131,6 +136,7 @@ describe("allow", () => {
     async (stored) => {
       const kv = createFakeKV();
       await kv.put("k", stored, { expirationTtl: 600 });
+      kv.advance(1);
       expect(await allow(kv, "k", 1, 600, 0)).toBe(true);
       expect(JSON.parse((await kv.get("k")) as string)).toEqual({ count: 1, windowEnd: 600 });
       expect(await allow(kv, "k", 1, 600, 0)).toBe(false);
@@ -148,6 +154,34 @@ describe("allow", () => {
     const kv = createFakeKV();
     const failing = { get: async () => null, put: async () => { throw new Error("KV PUT failed: 429"); } } as unknown as typeof kv;
     await expect(allow(failing, "k", 1, 600, 0)).rejects.toThrow("429");
+  });
+
+  describe("a put that throws after a successful get (KV 1 write/s per key)", () => {
+    const readable = (kv: ReturnType<typeof createFakeKV>) =>
+      ({ get: kv.get, put: async () => { throw new Error("KV PUT failed: 429"); } }) as unknown as typeof kv;
+
+    it("onPutError true: returns true", async () => {
+      expect(await allow(readable(createFakeKV()), "k", 5, 600, 0, true)).toBe(true);
+    });
+
+    it("onPutError false: returns false", async () => {
+      expect(await allow(readable(createFakeKV()), "k", 5, 600, 0, false)).toBe(false);
+    });
+
+    it("a throwing get is never swallowed", async () => {
+      const failing = { get: async () => { throw new Error("KV down"); }, put: async () => {} } as unknown as KVNamespace;
+      await expect(allow(failing, "k", 5, 600, 0, true)).rejects.toThrow("KV down");
+      await expect(allow(failing, "k", 5, 600, 0, false)).rejects.toThrow("KV down");
+    });
+
+    it("the fake KV throws on a second put to one key within 1 s, and not for another key or after 1 s", async () => {
+      const kv = createFakeKV();
+      await kv.put("k", "v", { expirationTtl: 60 });
+      await expect(kv.put("k", "v", { expirationTtl: 60 })).rejects.toThrow("429");
+      await kv.put("other", "v", { expirationTtl: 60 });
+      kv.advance(1);
+      await kv.put("k", "v", { expirationTtl: 60 });
+    });
   });
 
   it("keeps keys apart", async () => {
