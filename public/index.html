@@ -13,7 +13,7 @@
 <header><a class="brand" href="/">gatecanary</a></header>
 <main id="main">
 <h1>Your CI is green. Can it fail?</h1>
-<p class="lead">gatecanary plants one known bug per CI gate in a throwaway copy of your repo, runs each gate the way your CI runs it, and checks that the gate goes red.</p>
+<p class="lead">A test, lint or type-check step that stays green on broken code protects nothing. gatecanary plants one known bug per check in a throwaway copy of your repo, runs the check the way your CI does, and shows which checks really fail.</p>
 <form class="signup" method="post" action="/api/waitlist">
 <div class="row">
 <div class="field">
@@ -27,7 +27,7 @@
 <input type="text" name="gc_hp" id="gc_hp" tabindex="-1" autocomplete="off">
 </div>
 </form>
-<p class="note">Double opt-in. No spam. Unsubscribe in one click. <a href="/privacy">Privacy</a></p>
+<p class="note">Joining the waitlist is free. No card. Waitlist members get the alpha CLI first. We send a confirm link, then beta invites and product news only. <a href="/privacy">Privacy</a></p>
 <h2>How it works</h2>
 <ol class="steps">
 <li><strong>Discover.</strong> Find the quality gates in your GitHub Actions workflows.</li>
@@ -48,7 +48,7 @@
 <h2>Who it is for</h2>
 <p>Teams that own their CI and have no platform team. The first version is an alpha: it covers JS and TS gates in GitHub Actions.</p>
 <h2>The paid beta</h2>
-<p>The paid beta adds drift alerts: a message when a gate stops biting. The CLI will be free and open source (MIT).</p>
+<p>The CLI will be free and open source (MIT). The paid Team beta will re-check your gates every week and send a Slack or email alert when a check stops failing on bad code, for example after a workflow edit or an AI-made commit. It keeps a history per repo. Your code stays in your CI: only results reach us.</p>
 <form class="signup" method="post" action="/api/waitlist">
 <div class="row">
 <div class="field">
@@ -62,7 +62,7 @@
 <input type="text" name="gc_hp" id="gc_hp-2" tabindex="-1" autocomplete="off">
 </div>
 </form>
-<p class="note">Double opt-in. No spam. Unsubscribe in one click. <a href="/privacy">Privacy</a></p>
+<p class="note">Joining the waitlist is free. No card. Waitlist members get the alpha CLI first. We send a confirm link, then beta invites and product news only. <a href="/privacy">Privacy</a></p>
 </main>
 <footer>
 <p><a href="/privacy">Privacy</a> · © gatecanary</p>

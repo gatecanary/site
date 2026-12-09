@@ -28,3 +28,21 @@ describe("privacy page", () => {
     expect(html).toContain(text);
   });
 });
+
+describe("landing page copy", () => {
+  const html = readFileSync("public/index.html", "utf8");
+  it("keeps the tagline", () => {
+    expect(html).toContain("<h1>Your CI is green. Can it fail?</h1>");
+  });
+  it("states the pain first in the lead", () => {
+    expect(html).toContain("stays green on broken code protects nothing");
+  });
+  it("shows the early-access note under both forms", () => {
+    const note = "Waitlist members get the alpha CLI first.";
+    expect(html.split(note)).toHaveLength(3);
+    expect(html.split("Joining the waitlist is free. No card.")).toHaveLength(3);
+  });
+  it("explains drift alerts in the paid beta section", () => {
+    expect(html).toContain("stops failing on bad code");
+  });
+});
