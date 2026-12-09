@@ -97,6 +97,7 @@ input[type=email]:focus-visible { border-color: var(--accent); }
 .top .wrap { display: flex; align-items: center; gap: var(--s3); min-height: 64px; flex-wrap: wrap; }
 .brand { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; font-weight: 600; text-decoration: none; letter-spacing: -0.01em; color: var(--fg); }
 .brand:hover { color: var(--fg); }
+.brand img { display: block; border-radius: var(--r); }
 .top nav { margin-left: auto; }
 .top nav ul { display: flex; gap: var(--s1); }
 .top nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s1); color: var(--muted); text-decoration: none; font-size: 15px; }
