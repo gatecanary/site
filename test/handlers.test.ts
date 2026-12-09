@@ -504,6 +504,22 @@ describe("handleSignup: abuse limits (M2)", () => {
     await signup(signupReq({ email: "foo@example.com" }, "::ffff:198.51.100.5"), makeEnv(), deps);
     expect(mock.calls).toHaveLength(6);
   });
+
+  it.each([
+    ["::ffff:c633:6404", "::ffff:c633:6405"],
+    ["::FFFF:C633:6404", "::ffff:198.51.100.5"],
+    ["0:0:0:0:0:ffff:c633:6404", "198.51.100.5"],
+    ["::ffff:198.51.100.4", "::ffff:c633:6405"],
+  ])("IPv4-mapped IPv6 in hex form (%s) buckets by the embedded IPv4", async (mapped, other) => {
+    const { mock, deps } = setup([CONTACT(false)]);
+    // Mixed forms of 198.51.100.4 share one bucket with the plain IPv4 form.
+    for (let i = 0; i < 3; i++) await signup(signupReq({ email: "foo@example.com" }, mapped), makeEnv(), deps);
+    for (let i = 0; i < 3; i++) await signup(signupReq({ email: "foo@example.com" }, "198.51.100.4"), makeEnv(), deps);
+    expect(mock.calls).toHaveLength(5);
+    // A different embedded IPv4 has its own bucket.
+    await signup(signupReq({ email: "foo@example.com" }, other), makeEnv(), deps);
+    expect(mock.calls).toHaveLength(6);
+  });
 });
 
 describe("handleSignup: failure log names the stage (M5)", () => {
