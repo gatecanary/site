@@ -41,18 +41,30 @@ describe("privacy page", () => {
 
 describe("landing page copy", () => {
   const html = readFileSync("public/index.html", "utf8");
-  it("keeps the tagline", () => {
-    expect(html).toContain("<h1>Your CI is green. Can it fail?</h1>");
+  it("has the new headline", () => {
+    expect(html).toContain("Prove every CI gate can fail.");
   });
-  it("states the pain first in the lead", () => {
+  it("states the pain first in the sub", () => {
     expect(html).toContain("stays green on broken code protects nothing");
   });
-  it("shows the early-access note under both forms", () => {
-    const note = "Waitlist members get the alpha CLI first.";
-    expect(html.split(note)).toHaveLength(3);
-    expect(html.split("Joining the waitlist is free. No card.")).toHaveLength(3);
+  it("has exactly one signup form, the hero one", () => {
+    expect(html.match(/<form /g)).toHaveLength(1);
+    expect(html).toContain('id="join"');
+    expect(html).toContain("Free waitlist. No card. Members get early access.");
   });
-  it("explains drift alerts in the paid beta section", () => {
+  it.each(["< 1 s", "~1 min", "0 lines", "0 changes",
+    "Measured with the alpha on our 7 test repos. Large repos take longer."])("shows %s", (t) => {
+    expect(html).toContain(t.replace("<", "&lt;"));
+  });
+  it("explains drift alerts in the Team beta section", () => {
+    expect(html).toContain('id="beta"');
     expect(html).toContain("stops failing on bad code");
+  });
+  it("has no price and no free/open-source CLI pitch", () => {
+    expect(html).not.toMatch(/\$\d|per repo a month|open[- ]source|alpha CLI/i);
+    expect(html).not.toMatch(/\bMIT\b/);
+  });
+  it("has no inline styles or scripts (CSP)", () => {
+    expect(html).not.toMatch(/<style|style=|<script/);
   });
 });
