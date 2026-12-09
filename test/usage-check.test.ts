@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   LIMITS,
@@ -6,7 +9,10 @@ import {
   fetchUsage,
   formatMarkdown,
   formatTable,
+  kvMappingNotes,
+  kvNoteLines,
   main,
+  parseKvDetails,
   parseKvResponse,
   parseRequestsResponse,
   postGraphql,
@@ -309,5 +315,86 @@ describe("main exit codes", () => {
     const { code, out, err } = await run(env, mockFetch({ kv: bad, workers: okWorkers, pages: okPages }));
     expect(code).toBe(2);
     expect([...out, ...err].join("\n")).not.toContain(TOKEN);
+  });
+});
+
+describe("unknown KV action types", () => {
+  it("parseKvDetails collects unknown types with counts and keeps known ones", () => {
+    const d = parseKvDetails(
+      kvResponse([
+        ["read", 5],
+        ["purge", 3],
+        ["purge", 4],
+        ["batch", 1],
+      ]),
+    );
+    expect(d.counts.kvReads).toBe(5);
+    expect(d.unknown).toEqual({ purge: 7, batch: 1 });
+    expect(d.rowCount).toBe(4);
+  });
+  it("names a row without actionType as (missing) and ignores Object.prototype names", () => {
+    const json = {
+      data: { viewer: { accounts: [{ kvOperationsAdaptiveGroups: [{ sum: { requests: 2 }, dimensions: {} }, { sum: { requests: 1 }, dimensions: { actionType: "constructor" } }] }] } },
+    };
+    expect(parseKvDetails(json).unknown).toEqual({ "(missing)": 2, constructor: 1 });
+  });
+  it("kvMappingNotes sorts unknown types and warns only when known types are all 0 with rows present", () => {
+    const some = kvMappingNotes(parseKvDetails(kvResponse([["write", 1], ["zeta", 2], ["alpha", 3]])));
+    expect(some.unknown).toEqual([["alpha", 3], ["zeta", 2]]);
+    expect(some.warning).toBeNull();
+    const none = kvMappingNotes(parseKvDetails(kvResponse([["Read", 9]])));
+    expect(none.warning).toMatch(/all four known action types/);
+    const empty = kvMappingNotes(parseKvDetails(kvResponse([])));
+    expect(empty.warning).toBeNull();
+    expect(empty.unknown).toEqual([]);
+  });
+  it("kvNoteLines prints the title, name + count and the warning", () => {
+    const lines = kvNoteLines(kvMappingNotes(parseKvDetails(kvResponse([["Read", 1500]]))));
+    expect(lines[0]).toBe("Unknown KV action types (check the mapping):");
+    expect(lines[1]).toBe("  Read: 1,500");
+    expect(lines[2]).toMatch(/^WARNING/);
+    expect(kvNoteLines({ unknown: [], warning: null })).toEqual([]);
+  });
+  it("markdown summary has the section only when there are unknown types", () => {
+    const result = evaluate({ kvReads: 0, kvWrites: 0, kvDeletes: 0, kvLists: 0, requests: 0 });
+    const notes = kvMappingNotes(parseKvDetails(kvResponse([["Read", 1500]])));
+    const md = formatMarkdown(result, { date: "2026-12-09", threshold: 0.7, kvNotes: notes });
+    expect(md).toContain("#### Unknown KV action types (check the mapping)");
+    expect(md).toContain("- `Read`: 1,500");
+    expect(md).toContain("**WARNING");
+    const clean = formatMarkdown(result, { date: "2026-12-09", threshold: 0.7, kvNotes: { unknown: [], warning: null } });
+    expect(clean).not.toContain("Unknown KV action types");
+  });
+  it("main logs unknown types and the warning, the exit code stays 0", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "usage-"));
+    const summary = join(dir, "summary.md");
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await main(
+      { CF_API_TOKEN: TOKEN, CF_ACCOUNT_ID: "acc", GITHUB_STEP_SUMMARY: summary },
+      {
+        fetchImpl: mockFetch({ kv: kvResponse([["Read", 1500]]), workers: okWorkers, pages: okPages }),
+        now: NOW,
+        log: (m) => out.push(m),
+        logError: (m) => err.push(m),
+      },
+    );
+    expect(code).toBe(0);
+    const log = out.join("\n");
+    expect(log).toContain("Unknown KV action types (check the mapping):");
+    expect(log).toContain("  Read: 1,500");
+    expect(log).toContain("WARNING");
+    const md = readFileSync(summary, "utf8");
+    expect(md).toContain("#### Unknown KV action types (check the mapping)");
+    expect(md).toContain("- `Read`: 1,500");
+    rmSync(dir, { recursive: true });
+  });
+  it("main prints no notes for a clean response", async () => {
+    const out: string[] = [];
+    await main(
+      { CF_API_TOKEN: TOKEN, CF_ACCOUNT_ID: "acc" },
+      { fetchImpl: mockFetch({ kv: okKv, workers: okWorkers, pages: okPages }), now: NOW, log: (m) => out.push(m), logError: () => {} },
+    );
+    expect(out.join("\n")).not.toMatch(/Unknown KV|WARNING/);
   });
 });

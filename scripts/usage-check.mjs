@@ -128,15 +128,42 @@ function requestCount(row, dataset) {
   return n;
 }
 
-/** KV response to { kvReads, kvWrites, kvDeletes, kvLists }. Unknown action types are ignored. */
-export function parseKvResponse(json) {
+/**
+ * KV response details: known counts, unknown action types (name to count) and the row count.
+ * Unknown types are collected, not dropped, so a wrong mapping is visible.
+ */
+export function parseKvDetails(json) {
   const rows = datasetRows(json, "kvOperationsAdaptiveGroups");
-  const out = { kvReads: 0, kvWrites: 0, kvDeletes: 0, kvLists: 0 };
+  const counts = { kvReads: 0, kvWrites: 0, kvDeletes: 0, kvLists: 0 };
+  const unknown = Object.create(null);
   for (const row of rows) {
-    const key = KV_ACTIONS[row?.dimensions?.actionType];
-    if (key) out[key] += requestCount(row, "kvOperationsAdaptiveGroups");
+    const n = requestCount(row, "kvOperationsAdaptiveGroups");
+    const action = row?.dimensions?.actionType;
+    const key = Object.hasOwn(KV_ACTIONS, action) ? KV_ACTIONS[action] : undefined;
+    if (key) {
+      counts[key] += n;
+    } else {
+      const name = typeof action === "string" ? action : "(missing)";
+      unknown[name] = (unknown[name] ?? 0) + n;
+    }
   }
-  return out;
+  return { counts, unknown, rowCount: rows.length };
+}
+
+/** KV response to { kvReads, kvWrites, kvDeletes, kvLists }. */
+export function parseKvResponse(json) {
+  return parseKvDetails(json).counts;
+}
+
+/** Lines about the KV action type mapping: unknown types, and a warning when nothing matched. */
+export function kvMappingNotes({ counts, unknown, rowCount }) {
+  const unknownList = Object.entries(unknown).sort((a, b) => a[0].localeCompare(b[0]));
+  const allZero = Object.values(counts).every((n) => n === 0);
+  const warning =
+    allZero && rowCount > 0
+      ? `WARNING: the KV response had ${rowCount} row(s) but all four known action types (read, write, delete, list) are 0. The actionType mapping is probably wrong.`
+      : null;
+  return { unknown: unknownList, warning };
 }
 
 /** Sum of sum.requests over all rows of one request dataset. */
@@ -190,8 +217,21 @@ export function formatTable(result, { date, threshold }) {
   return [title, line(head), widths.map((w) => "-".repeat(w)).join("  "), ...body.map(line)].join("\n");
 }
 
+export const UNKNOWN_KV_TITLE = "Unknown KV action types (check the mapping)";
+
+/** Log lines for the KV mapping notes. Empty when there is nothing to report. */
+export function kvNoteLines({ unknown, warning }) {
+  const lines = [];
+  if (unknown.length > 0) {
+    lines.push(`${UNKNOWN_KV_TITLE}:`);
+    for (const [name, count] of unknown) lines.push(`  ${name}: ${nf.format(count)}`);
+  }
+  if (warning) lines.push(warning);
+  return lines;
+}
+
 /** Markdown table for the GitHub step summary. */
-export function formatMarkdown(result, { date, threshold, details = [] }) {
+export function formatMarkdown(result, { date, threshold, details = [], kvNotes }) {
   const lines = [
     `### Cloudflare usage check, UTC day ${date}`,
     "",
@@ -207,6 +247,11 @@ export function formatMarkdown(result, { date, threshold, details = [] }) {
   if (details.length > 0) {
     lines.push("", ...details.map((d) => `- ${d}`));
   }
+  if (kvNotes && kvNotes.unknown.length > 0) {
+    lines.push("", `#### ${UNKNOWN_KV_TITLE}`, "");
+    for (const [name, count] of kvNotes.unknown) lines.push(`- \`${name}\`: ${nf.format(count)}`);
+  }
+  if (kvNotes?.warning) lines.push("", `**${kvNotes.warning}**`);
   return lines.join("\n") + "\n";
 }
 
@@ -257,12 +302,13 @@ export async function fetchUsage({ token, accountId, now = new Date(), fetchImpl
   const timeVars = { accountTag: accountId, start: win.start, end: win.end };
   const workersJson = await postGraphql(WORKERS_QUERY, timeVars, opts);
   const pagesJson = await postGraphql(PAGES_QUERY, timeVars, opts);
-  const kv = parseKvResponse(kvJson);
+  const kvDetails = parseKvDetails(kvJson);
+  const kv = kvDetails.counts;
   const workers = parseRequestsResponse(workersJson, "workersInvocationsAdaptive");
   const pages = parseRequestsResponse(pagesJson, "pagesFunctionsInvocationsAdaptiveGroups");
   // Free plan counts Pages Functions as Workers requests. If the Workers dataset already
   // contains Pages Functions, this sum counts them twice (safe side: may alert early).
-  return { usage: { ...kv, requests: workers + pages }, workers, pages, window: win };
+  return { usage: { ...kv, requests: workers + pages }, workers, pages, kvDetails, window: win };
 }
 
 /** CLI entry. Returns the exit code. */
@@ -275,16 +321,18 @@ export async function main(env = process.env, { fetchImpl = fetch, now = new Dat
       throw new UsageError(`Missing environment variable(s): ${missing.join(", ")}.`);
     }
     const threshold = resolveThreshold(env.USAGE_THRESHOLD);
-    const { usage, workers, pages, window: win } = await fetchUsage({
+    const { usage, workers, pages, kvDetails, window: win } = await fetchUsage({
       token: token.trim(),
       accountId: accountId.trim(),
       now,
       fetchImpl,
     });
     const result = evaluate(usage, LIMITS, threshold);
+    const kvNotes = kvMappingNotes(kvDetails);
     const ctx = {
       date: win.date,
       threshold,
+      kvNotes,
       details: [
         `Requests = ${nf.format(workers)} (workersInvocationsAdaptive) + ${nf.format(pages)} (pagesFunctionsInvocationsAdaptiveGroups).`,
         `Window: ${win.start} to ${win.end}. Analytics can lag a few minutes.`,
@@ -292,6 +340,7 @@ export async function main(env = process.env, { fetchImpl = fetch, now = new Dat
     };
     log(formatTable(result, ctx));
     log(`Requests = ${workers} (workers dataset) + ${pages} (pages functions dataset).`);
+    for (const line of kvNoteLines(kvNotes)) log(line);
     if (env.GITHUB_STEP_SUMMARY) {
       try {
         appendFileSync(env.GITHUB_STEP_SUMMARY, formatMarkdown(result, ctx));

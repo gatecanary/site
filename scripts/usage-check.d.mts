@@ -24,13 +24,26 @@ export interface EvalResult {
 }
 export function utcWindow(now?: Date): { date: string; start: string; end: string };
 export function resolveThreshold(raw?: string | null): number;
+export interface KvDetails {
+  counts: Omit<Usage, "requests">;
+  unknown: Record<string, number>;
+  rowCount: number;
+}
+export interface KvNotes {
+  unknown: Array<[string, number]>;
+  warning: string | null;
+}
+export const UNKNOWN_KV_TITLE: string;
+export function parseKvDetails(json: unknown): KvDetails;
+export function kvMappingNotes(details: KvDetails): KvNotes;
+export function kvNoteLines(notes: KvNotes): string[];
 export function parseKvResponse(json: unknown): Omit<Usage, "requests">;
 export function parseRequestsResponse(json: unknown, dataset: string): number;
 export function evaluate(usage: Partial<Usage>, limits?: Limits, threshold?: number): EvalResult;
 export function formatTable(result: EvalResult, ctx: { date: string; threshold: number }): string;
 export function formatMarkdown(
   result: EvalResult,
-  ctx: { date: string; threshold: number; details?: string[] },
+  ctx: { date: string; threshold: number; details?: string[]; kvNotes?: KvNotes },
 ): string;
 export function postGraphql(
   query: string,
@@ -42,7 +55,7 @@ export function fetchUsage(opts: {
   accountId: string;
   now?: Date;
   fetchImpl?: typeof fetch;
-}): Promise<{ usage: Usage; workers: number; pages: number; window: { date: string; start: string; end: string } }>;
+}): Promise<{ usage: Usage; workers: number; pages: number; kvDetails: KvDetails; window: { date: string; start: string; end: string } }>;
 export function main(
   env?: Record<string, string | undefined>,
   opts?: {
