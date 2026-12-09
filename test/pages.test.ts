@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { HtmlValidate } from "html-validate";
 import { describe, expect, it } from "vitest";
 import { confirmPage } from "../src/confirm-page";
@@ -167,5 +167,38 @@ describe("stylesheet rules", () => {
   });
   it("has no dead .top .btn:hover rule", () => {
     expect(css).not.toMatch(/^\.top \.btn:hover/m);
+  });
+});
+
+// Founder logo: header mark and favicon (PNG, no inline SVG).
+describe("logo and favicon", () => {
+  const IMG = '<img src="/logo-64.png" srcset="/logo-64.png 1x, /logo-128.png 2x" width="32" height="32" alt="">';
+  const headerOf = (html: string) => /<header class="top">[\s\S]*?<\/header>/.exec(html)![0];
+  const all: [string, string][] = [
+    ...pages.map((p): [string, string] => [p, readFileSync(`public/${p}`, "utf8")]),
+    ["confirm page", confirmPage("abc", "tok")],
+  ];
+
+  it.each(all)("%s: header uses the PNG logo and no inline svg", (_name, html) => {
+    const header = headerOf(html);
+    const brand = /<a class="brand"[\s\S]*?<\/a>/.exec(header)![0];
+    expect(brand).toContain(IMG);
+    expect(header).not.toContain("<svg");
+  });
+
+  it.each(all)("%s: PNG favicon and apple-touch-icon, no favicon.svg", (_name, html) => {
+    expect(html).toContain('<link rel="icon" href="/favicon-32.png" type="image/png">');
+    expect(html).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png">');
+    expect(html).not.toContain("favicon.svg");
+  });
+
+  it.each(["logo-64.png", "logo-128.png", "favicon-32.png", "apple-touch-icon.png"])("public/%s is a PNG", (f) => {
+    expect(existsSync(`public/${f}`)).toBe(true);
+    expect(readFileSync(`public/${f}`).subarray(1, 4).toString()).toBe("PNG");
+  });
+
+  it("favicon.svg is gone and the source logo is kept outside public/", () => {
+    expect(existsSync("public/favicon.svg")).toBe(false);
+    expect(existsSync("assets/logo/gatecanary-logo.webp")).toBe(true);
   });
 });

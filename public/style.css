@@ -1,14 +1,14 @@
 /* GateCanary site: a dark product console.
    One column of at most 1200px, full-width bands, one 10px radius, one 1px border.
-   Green is for actions and CAUGHT. Red and amber appear only in the example output.
+   Yellow (the logo colour) is for actions and links. Green is for CAUGHT. Red and amber appear only in the example output.
    System fonts only: the CSP allows no third-party styles. */
 :root {
   color-scheme: dark;
   --bg: #0c0e12;
   --fg: #e8eaee;
   --muted: #9aa3af;
-  --accent: #3ecf8e;
-  --accent-hi: #5ad9a0;
+  --accent: #fedc00;
+  --accent-hi: #ffe640;
   --accent-fg: #0c0e12;
   --panel: #14171d;
   --rule: #252a33;
@@ -97,6 +97,7 @@ input[type=email]:focus-visible { border-color: var(--accent); }
 .top .wrap { display: flex; align-items: center; gap: var(--s3); min-height: 64px; flex-wrap: wrap; }
 .brand { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; font-weight: 600; text-decoration: none; letter-spacing: -0.01em; color: var(--fg); }
 .brand:hover { color: var(--fg); }
+.brand img { display: block; border-radius: var(--r); }
 .top nav { margin-left: auto; }
 .top nav ul { display: flex; gap: var(--s1); }
 .top nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s1); color: var(--muted); text-decoration: none; font-size: 15px; }
