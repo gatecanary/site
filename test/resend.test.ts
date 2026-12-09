@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ResendError, createResend } from "../src/resend";
 import { createFetchMock } from "./fakes";
 
@@ -206,5 +206,98 @@ describe("errors", () => {
     const { resend } = setup({ status: 429 });
     const err = await resend.setSubscribed("c1", true).catch((e) => e);
     expect(err.message).toBe("Resend PATCH /contacts/:id failed with status 429");
+  });
+});
+
+describe("inSegment pagination", () => {
+  const ids = Array.from({ length: 45 }, (_, i) => `seg-${i}`);
+  const run = (segments: string[], target: string) => {
+    const mock = createFetchMock([{ status: 200 }], { segments, segmentPageSize: 20 });
+    return { mock, result: createResend(KEY, mock.fetch).inSegment("c1", target) };
+  };
+  const urls = (m: ReturnType<typeof createFetchMock>) => m.segmentCalls.map((c) => c.url);
+
+  it("follows the after cursor while has_more is true", async () => {
+    const { mock, result } = run(ids, "seg-44");
+    expect(await result).toBe(true);
+    expect(urls(mock)).toEqual([
+      "https://api.resend.com/contacts/c1/segments",
+      "https://api.resend.com/contacts/c1/segments?after=seg-19",
+      "https://api.resend.com/contacts/c1/segments?after=seg-39",
+    ]);
+  });
+
+  it("stops as soon as the segment is found", async () => {
+    const { mock, result } = run(ids, "seg-3");
+    expect(await result).toBe(true);
+    expect(mock.segmentCalls).toHaveLength(1);
+  });
+
+  it("returns false only after the last page", async () => {
+    const { mock, result } = run(ids, "missing");
+    expect(await result).toBe(false);
+    expect(mock.segmentCalls).toHaveLength(3);
+  });
+
+  it("a single page without has_more makes one call", async () => {
+    const { mock, result } = run(["a"], "missing");
+    expect(await result).toBe(false);
+    expect(mock.segmentCalls).toHaveLength(1);
+  });
+
+  it("has_more with no usable cursor throws ResendError status 0 (no endless loop)", async () => {
+    const fetchFn = (async () =>
+      new Response(JSON.stringify({ data: [], has_more: true }), { status: 200 })) as typeof fetch;
+    const err = await createResend(KEY, fetchFn).inSegment("c1", "x").catch((e) => e);
+    expect(err).toBeInstanceOf(ResendError);
+    expect(err.status).toBe(0);
+  });
+});
+
+describe("timeout", () => {
+  // A fetch that never resolves until its signal aborts, like a hung connection.
+  const hanging = ((_input: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) return; // no signal: hangs forever (the test then times out)
+      const fail = () => reject(signal.reason);
+      if (signal.aborted) fail();
+      else signal.addEventListener("abort", fail, { once: true });
+    })) as typeof fetch;
+
+  it("passes an abort signal on every Resend call", async () => {
+    const signals: unknown[] = [];
+    const fetchFn = (async (_i: RequestInfo | URL, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return new Response(JSON.stringify({ id: "x", email: "a@example.com", data: [], has_more: false }), { status: 200 });
+    }) as typeof fetch;
+    const r = createResend(KEY, fetchFn);
+    await r.getContact("a@example.com");
+    await r.createContact(AUD, "a@example.com");
+    await r.inSegment("c1", AUD);
+    await r.addToSegment("c1", AUD);
+    await r.setSubscribed("c1", true);
+    await r.sendEmail({ from: "f", to: "t", subject: "s", text: "t", html: "h" });
+    expect(signals).toHaveLength(6);
+    for (const s of signals) expect(s).toBeInstanceOf(AbortSignal);
+  });
+
+  it("a call that never answers fails with ResendError status 0 after the limit", async () => {
+    // AbortSignal.timeout ignores fake timers: swap in a signal the test aborts itself.
+    const controller = new AbortController();
+    const spy = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    try {
+      const pending = createResend(KEY, hanging)
+        .getContact("a@example.com")
+        .catch((e) => e);
+      controller.abort(new DOMException("timed out", "TimeoutError"));
+      const err = await pending;
+      expect(spy).toHaveBeenCalledWith(8000);
+      expect(err).toBeInstanceOf(ResendError);
+      expect(err.status).toBe(0);
+      expect(err.message).not.toContain("a@example.com");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
