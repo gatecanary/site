@@ -88,6 +88,12 @@ describe("shared shell", () => {
   });
 });
 
+describe("beta wording", () => {
+  it.each([...pages.map((f) => `public/${f}`), "src/confirm-page.ts"])("%s never says paid beta", (p) => {
+    expect(readFileSync(p, "utf8")).not.toMatch(/paid beta/i);
+  });
+});
+
 describe("contact page", () => {
   const html = readFileSync("public/contact.html", "utf8");
   it("shows hello@ as link and text", () => {
