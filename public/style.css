@@ -180,7 +180,7 @@ input[type=email]:focus-visible { border-color: var(--accent); }
 .prose th, .prose td { text-align: left; vertical-align: top; padding: var(--s2) var(--s2) var(--s2) 0; border-top: var(--b); }
 .prose th { font-weight: 600; }
 .prose th[scope=row] { width: 9rem; }
-.prose thead + tbody th[scope=row] { width: 45%; }
+.prose table.basis th[scope=row] { width: 45%; }
 .result form { margin-top: var(--s3); }
 .note a, .result .note a { color: var(--muted); }
 .note a:hover, .result .note a:hover { color: var(--fg); }
