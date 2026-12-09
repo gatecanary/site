@@ -1,0 +1,32 @@
+name: Usage check
+
+# Daily check of Cloudflare Free plan usage (KV and Pages Functions).
+# A failed run is the alert: GitHub emails the failure.
+# Exit 1 = a value reached the threshold. Exit 2 = API or auth error.
+
+on:
+  schedule:
+    # 21:47 UTC. Odd minute, late in the UTC day, so the run sees most of the day's usage.
+    - cron: "47 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  usage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # The script prints the table to the log and appends it to $GITHUB_STEP_SUMMARY.
+      - name: Check usage
+        run: node scripts/usage-check.mjs
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
