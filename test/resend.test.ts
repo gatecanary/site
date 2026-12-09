@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ResendError, createResend } from "../src/resend";
 import { createFetchMock } from "./fakes";
 
@@ -251,5 +251,53 @@ describe("inSegment pagination", () => {
     const err = await createResend(KEY, fetchFn).inSegment("c1", "x").catch((e) => e);
     expect(err).toBeInstanceOf(ResendError);
     expect(err.status).toBe(0);
+  });
+});
+
+describe("timeout", () => {
+  // A fetch that never resolves until its signal aborts, like a hung connection.
+  const hanging = ((_input: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) return; // no signal: hangs forever (the test then times out)
+      const fail = () => reject(signal.reason);
+      if (signal.aborted) fail();
+      else signal.addEventListener("abort", fail, { once: true });
+    })) as typeof fetch;
+
+  it("passes an abort signal on every Resend call", async () => {
+    const signals: unknown[] = [];
+    const fetchFn = (async (_i: RequestInfo | URL, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return new Response(JSON.stringify({ id: "x", email: "a@example.com", data: [], has_more: false }), { status: 200 });
+    }) as typeof fetch;
+    const r = createResend(KEY, fetchFn);
+    await r.getContact("a@example.com");
+    await r.createContact(AUD, "a@example.com");
+    await r.inSegment("c1", AUD);
+    await r.addToSegment("c1", AUD);
+    await r.setSubscribed("c1", true);
+    await r.sendEmail({ from: "f", to: "t", subject: "s", text: "t", html: "h" });
+    expect(signals).toHaveLength(6);
+    for (const s of signals) expect(s).toBeInstanceOf(AbortSignal);
+  });
+
+  it("a call that never answers fails with ResendError status 0 after the limit", async () => {
+    // AbortSignal.timeout ignores fake timers: swap in a signal the test aborts itself.
+    const controller = new AbortController();
+    const spy = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    try {
+      const pending = createResend(KEY, hanging)
+        .getContact("a@example.com")
+        .catch((e) => e);
+      controller.abort(new DOMException("timed out", "TimeoutError"));
+      const err = await pending;
+      expect(spy).toHaveBeenCalledWith(8000);
+      expect(err).toBeInstanceOf(ResendError);
+      expect(err.status).toBe(0);
+      expect(err.message).not.toContain("a@example.com");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

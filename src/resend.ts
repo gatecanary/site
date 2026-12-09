@@ -1,6 +1,9 @@
 const API = "https://api.resend.com";
 export const USER_AGENT = "gatecanary-site/1.0";
 
+// Time limit for one Resend call. A timeout is a network error (status 0, fail closed).
+export const RESEND_TIMEOUT_MS = 8000;
+
 export type Contact = { id: string; email: string; unsubscribed: boolean; createdAt: string };
 
 /**
@@ -51,6 +54,8 @@ export function createResend(apiKey: string, fetchFn: typeof fetch = fetch) {
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
+        // A hung Resend call must not hold the request: the abort rejects, so it maps to status 0.
+        signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
       });
     } catch {
       throw new ResendError(0, method, template);
