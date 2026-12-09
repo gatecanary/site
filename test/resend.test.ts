@@ -208,3 +208,48 @@ describe("errors", () => {
     expect(err.message).toBe("Resend PATCH /contacts/:id failed with status 429");
   });
 });
+
+describe("inSegment pagination", () => {
+  const ids = Array.from({ length: 45 }, (_, i) => `seg-${i}`);
+  const run = (segments: string[], target: string) => {
+    const mock = createFetchMock([{ status: 200 }], { segments, segmentPageSize: 20 });
+    return { mock, result: createResend(KEY, mock.fetch).inSegment("c1", target) };
+  };
+  const urls = (m: ReturnType<typeof createFetchMock>) => m.segmentCalls.map((c) => c.url);
+
+  it("follows the after cursor while has_more is true", async () => {
+    const { mock, result } = run(ids, "seg-44");
+    expect(await result).toBe(true);
+    expect(urls(mock)).toEqual([
+      "https://api.resend.com/contacts/c1/segments",
+      "https://api.resend.com/contacts/c1/segments?after=seg-19",
+      "https://api.resend.com/contacts/c1/segments?after=seg-39",
+    ]);
+  });
+
+  it("stops as soon as the segment is found", async () => {
+    const { mock, result } = run(ids, "seg-3");
+    expect(await result).toBe(true);
+    expect(mock.segmentCalls).toHaveLength(1);
+  });
+
+  it("returns false only after the last page", async () => {
+    const { mock, result } = run(ids, "missing");
+    expect(await result).toBe(false);
+    expect(mock.segmentCalls).toHaveLength(3);
+  });
+
+  it("a single page without has_more makes one call", async () => {
+    const { mock, result } = run(["a"], "missing");
+    expect(await result).toBe(false);
+    expect(mock.segmentCalls).toHaveLength(1);
+  });
+
+  it("has_more with no usable cursor throws ResendError status 0 (no endless loop)", async () => {
+    const fetchFn = (async () =>
+      new Response(JSON.stringify({ data: [], has_more: true }), { status: 200 })) as typeof fetch;
+    const err = await createResend(KEY, fetchFn).inSegment("c1", "x").catch((e) => e);
+    expect(err).toBeInstanceOf(ResendError);
+    expect(err.status).toBe(0);
+  });
+});

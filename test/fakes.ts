@@ -76,9 +76,11 @@ export type MockResponse = { status: number; body?: unknown } | Error;
 // Segment-membership calls (GET /contacts/:id/segments, POST /contacts/:id/segments/:segment)
 // are answered by the mock itself from `opts.segments` (default: the test audience "aud-1"),
 // recorded in `segmentCalls` and NOT in `calls`, so the ordered `responses` stay about contacts and mail.
-const SEGMENT_URL = /\/contacts\/[^/]+\/segments(\/[^/]+)?$/;
+const SEGMENT_URL = /\/contacts\/[^/]+\/segments(\/[^/?]+)?(\?.*)?$/;
 
-export function createFetchMock(responses: MockResponse[], opts: { segments?: string[] } = {}) {
+// `opts.segmentPageSize` makes the segment list paginate like Resend: that many per page,
+// `has_more`, and the `after` cursor (the id of the last item of the previous page).
+export function createFetchMock(responses: MockResponse[], opts: { segments?: string[]; segmentPageSize?: number } = {}) {
   const calls: FetchCall[] = [];
   const segmentCalls: FetchCall[] = [];
   const segments = opts.segments ?? ["aud-1"];
@@ -91,7 +93,14 @@ export function createFetchMock(responses: MockResponse[], opts: { segments?: st
     };
     if (SEGMENT_URL.test(call.url)) {
       segmentCalls.push(call);
-      const body = call.method === "GET" ? { object: "list", data: segments.map((id) => ({ id })) } : { id: "ok" };
+      let body: unknown = { id: "ok" };
+      if (call.method === "GET") {
+        const after = new URL(call.url).searchParams.get("after");
+        const start = after === null ? 0 : segments.indexOf(after) + 1;
+        const size = opts.segmentPageSize ?? Math.max(segments.length, 1);
+        const page = segments.slice(start, start + size);
+        body = { object: "list", data: page.map((id) => ({ id })), has_more: start + size < segments.length };
+      }
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     }
     const index = Math.min(calls.length, responses.length - 1);
