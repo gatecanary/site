@@ -79,7 +79,7 @@ function requireEnv(env: Env, names: (keyof Env)[]): void {
   for (const name of names) if (!env[name]) throw new StageError("env", name);
 }
 
-// IPv6 clients get one bucket per /64 (first four hextets); IPv4 and IPv4-mapped keep the IPv4 address.
+// IPv6 clients get one bucket per /64 (first four hextets); IPv4 and IPv4-mapped (dotted or hex form) keep the IPv4 address.
 function ipBucket(ip: string): string {
   if (!ip.includes(":")) return ip;
   const addr = (ip.split("%")[0] as string).toLowerCase();
@@ -95,6 +95,12 @@ function ipBucket(ip: string): string {
   const tail = groups(halves[1] ?? "");
   const all = halves.length === 2 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
   if (all.length !== 8 || !all.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return ip;
+  // IPv4-mapped (::ffff:a.b.c.d) in hex form, e.g. ::ffff:c633:6404: bucket by the embedded IPv4.
+  if (all.slice(0, 5).every((g) => parseInt(g, 16) === 0) && parseInt(all[5] as string, 16) === 0xffff) {
+    const hi = parseInt(all[6] as string, 16);
+    const lo = parseInt(all[7] as string, 16);
+    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  }
   return all.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":");
 }
 
