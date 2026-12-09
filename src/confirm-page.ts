@@ -19,7 +19,7 @@ export function confirmPage(id: string, t: string): string {
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="status">
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="top">
@@ -44,6 +44,7 @@ export function confirmPage(id: string, t: string): string {
 <main id="main" class="result">
 <h1>Confirm your signup</h1>
 <p>One more step: press the button to join the GateCanary beta waitlist.</p>
+<p>You will get beta invites, product news and occasional requests for feedback or design partners. Unsubscribe in one click.</p>
 <form method="post" action="/api/confirm">
 <input type="hidden" name="id" value="${escapeHtml(id)}">
 <input type="hidden" name="t" value="${escapeHtml(t)}">

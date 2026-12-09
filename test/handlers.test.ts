@@ -661,6 +661,7 @@ describe("confirmPage", () => {
     expect(html).toContain('<a class="brand" href="/" aria-label="GateCanary, home">');
     expect(html).toContain('<a class="btn" href="/#join">Join the beta</a>');
     expect(html).toContain('<main id="main" class="result">');
+    expect(html).toContain("You will get beta invites, product news and occasional requests for feedback or design partners. Unsubscribe in one click.");
     expect(html).toContain('<footer class="site-foot">');
     expect(html).toContain("© 2026 GateCanary. All rights reserved.");
     for (const href of ["/about", "/contact", "/privacy"]) expect(html).toContain(`href="${href}"`);

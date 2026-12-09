@@ -27,6 +27,8 @@ describe("privacy page", () => {
     ["throttle lifetimes", "10 minutes"],
     ["recipient: email provider", "the founder's email provider"],
     ["last updated", "Last updated: 2026-12-09"],
+    ["hello@ routed", "forwards mail sent to hello@, privacy@ and beta@ to the founder's email provider"],
+    ["hello@ stored", "Stores email that you send to hello@, privacy@ or beta@."],
     ["legal basis", "Art. 6(1)(a)"],
     ["withdraw consent", "withdraw"],
     ["rights", "data portability"],
@@ -58,6 +60,20 @@ describe("landing page copy", () => {
     "Measured with the alpha on our 7 test repos. Large repos take longer."])("shows %s", (t) => {
     expect(html).toContain(t.replace("<", "&lt;"));
   });
+  it("keeps the waitlist form markup the function expects", () => {
+    expect(html).toContain('<form class="signup" id="join" method="post" action="/api/waitlist">');
+    expect(html).toContain('type="email" name="email"');
+    const hp = /<div class="hp"[^>]*>[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
+    expect(hp).toContain('name="gc_hp"');
+    expect(hp).toContain('aria-hidden="true"');
+  });
+  it("reads the tools line as a list to screen readers", () => {
+    const line = /<p class="tools">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
+    expect(line.replace(/<[^>]+>/g, "")).toBe("Works with Jest, Vitest, ESLint, Prettier and tsc in GitHub Actions.");
+  });
+  it("puts each miss reason in a .why span", () => {
+    expect(html.match(/class="dim why"/g)).toHaveLength(2);
+  });
   it("explains drift alerts in the Team beta section", () => {
     expect(html).toContain('id="beta"');
     expect(html).toContain("stops failing on bad code");
@@ -80,7 +96,9 @@ describe("shared shell", () => {
     expect(html).toContain('<a class="btn" href="/#join">Join the beta</a>');
     expect(html).toContain("© 2026 GateCanary. All rights reserved.");
     for (const href of ["/about", "/contact", "/privacy"]) expect(html).toContain(`href="${href}"`);
-    expect(html).not.toContain("mailto:privacy@gatecanary.dev\">privacy@gatecanary.dev</a></li>");
+    const footer = /<footer class="site-foot">[\s\S]*?<\/footer>/.exec(html)?.[0] ?? "";
+    expect(footer).not.toBe("");
+    expect(footer).not.toContain("privacy@gatecanary.dev");
   });
   it.each([...pages.map((f) => `public/${f}`), "src/confirm-page.ts"])("%s spells the brand GateCanary", (p) => {
     const text = readFileSync(p, "utf8");
@@ -105,5 +123,41 @@ describe("about page", () => {
   const html = readFileSync("public/about.html", "utf8");
   it("names no person", () => {
     expect(html).not.toContain("Anas");
+  });
+});
+
+describe("status pages", () => {
+  const statusPages = ["thanks", "confirmed", "invalid", "link-invalid", "error", "404"].map((f) => `public/${f}.html`);
+  it.each(statusPages)("%s opts into the outline header button", (p) => {
+    expect(readFileSync(p, "utf8")).toContain('<body class="status">');
+  });
+  it("the confirm page opts in too", () => {
+    expect(confirmPage("a", "b")).toContain('<body class="status">');
+  });
+  it.each(pages.filter((f) => !statusPages.includes(`public/${f}`)).map((f) => `public/${f}`))("%s keeps the green header button", (p) => {
+    expect(readFileSync(p, "utf8")).not.toContain('<body class="status">');
+  });
+  it.each(["thanks", "confirmed", "link-invalid", "404", "privacy"].map((f) => `public/${f}.html`))("%s back link has a 44px target class", (p) => {
+    expect(readFileSync(p, "utf8")).toContain('<a class="back" href="/">Back to GateCanary</a>');
+  });
+});
+
+describe("stylesheet rules", () => {
+  const css = readFileSync("public/style.css", "utf8");
+  it("makes the header sticky above 599px and static below", () => {
+    expect(css).toMatch(/\.top \{[^}]*position: sticky;[^}]*top: 0;[^}]*z-index: 5;[^}]*background: var\(--bg\)/);
+    const mobile = css.slice(css.indexOf("@media (max-width: 599px)"));
+    expect(mobile).toMatch(/\.top \{[^}]*position: static/);
+    expect(css).toMatch(/html \{[^}]*scroll-padding-top: calc\(65px \+ var\(--s3\)\)/);
+  });
+  it("styles the status header button as outline", () => {
+    expect(css).toMatch(/\.status \.top \.btn \{[^}]*background: transparent/);
+  });
+  it("limits the fixed th width to row headers", () => {
+    expect(css).not.toMatch(/\.prose th \{ width/);
+    expect(css.match(/\.prose th\[scope=row\] \{[^}]*width/g)).toHaveLength(2);
+  });
+  it("has no dead .top .btn:hover rule", () => {
+    expect(css).not.toMatch(/^\.top \.btn:hover/m);
   });
 });

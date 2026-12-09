@@ -50,9 +50,9 @@
         <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>Example output</span></div>
 <pre tabindex="0"><span class="dim">$</span> gatecanary prove
 <span class="ok">✓ CAUGHT</span>  ci.yml#test   jest
-<span class="bad">✗ MISSED</span>  ci.yml#lint   eslint   <span class="dim">ESLint warnings never fail the step</span>
-<span class="warn">! MASKED</span>  ci.yml#types  tsc      <span class="dim">|| true hides the exit code</span>
-<span class="total">1 of 3 gates can fail.</span></pre>
+<span class="bad">✗ MISSED</span>  ci.yml#lint   eslint   <span class="dim why">ESLint warnings never fail the step
+</span><span class="warn">! MASKED</span>  ci.yml#types  tsc      <span class="dim why">|| true hides the exit code
+</span><span class="total">1 of 3 gates can fail.</span></pre>
       </section>
     </div>
   </section>
@@ -90,7 +90,7 @@
         <li><h3>Run.</h3><p>Run each gate the way your CI runs it, in Docker.</p></li>
         <li><h3>Verdict.</h3><p>Each gate is caught, missed or masked.</p></li>
       </ol>
-      <p class="tools">Works with <span>Jest</span> <span>Vitest</span> <span>ESLint</span> <span>Prettier</span> <span>tsc</span> in GitHub Actions.</p>
+      <p class="tools">Works with <span>Jest</span><span class="vh">,</span> <span>Vitest</span><span class="vh">,</span> <span>ESLint</span><span class="vh">,</span> <span>Prettier</span><span class="vh"> and</span> <span>tsc</span> in GitHub Actions.</p>
     </div>
   </section>
 

@@ -114,7 +114,7 @@ describe("sendEmail", () => {
   it("POSTs /emails with the message", async () => {
     const { mock, resend } = setup({ status: 200, body: { id: "e1" } });
     const msg = {
-      from: "gatecanary <beta@gatecanary.dev>",
+      from: "GateCanary <beta@gatecanary.dev>",
       to: "a@example.com",
       subject: "Confirm",
       text: "plain",
