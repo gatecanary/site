@@ -16,7 +16,7 @@ const env = () => ({
   RESEND_AUDIENCE_ID: "aud-1",
   CONFIRM_SECRET: SECRET,
   SITE_URL: SITE,
-  FROM_EMAIL: "gatecanary <beta@gatecanary.dev>",
+  FROM_EMAIL: "GateCanary <beta@gatecanary.dev>",
   WAITLIST_KV: createFakeKV(),
 });
 

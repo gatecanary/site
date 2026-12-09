@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { HtmlValidate } from "html-validate";
 import { describe, expect, it } from "vitest";
 import { confirmPage } from "../src/confirm-page";
+
+const pages = readdirSync("public").filter((f) => f.endsWith(".html"));
 
 // The confirm page is built by a Function, so `npm run lint:html` does not see it.
 describe("confirm page markup", () => {
@@ -18,13 +20,15 @@ describe("privacy page", () => {
   const html = readFileSync("public/privacy.html", "utf8");
   it.each([
     ["controller", "Anas El Husseini"],
-    ["controller country", "Anas El Husseini, Lebanon (founder of gatecanary)"],
+    ["controller country", "Anas El Husseini, Lebanon (founder of GateCanary)"],
     ["legitimate interest", "legitimate interest (GDPR Art. 6(1)(f))"],
     ["voluntary provision", "Giving your email address is voluntary."],
     ["pseudonymised keys", "pseudonymised, not anonymous"],
     ["throttle lifetimes", "10 minutes"],
     ["recipient: email provider", "the founder's email provider"],
     ["last updated", "Last updated: 2026-12-09"],
+    ["hello@ routed", "forwards mail sent to hello@, privacy@ and beta@ to the founder's email provider"],
+    ["hello@ stored", "Stores email that you send to hello@, privacy@ or beta@."],
     ["legal basis", "Art. 6(1)(a)"],
     ["withdraw consent", "withdraw"],
     ["rights", "data portability"],
@@ -41,18 +45,119 @@ describe("privacy page", () => {
 
 describe("landing page copy", () => {
   const html = readFileSync("public/index.html", "utf8");
-  it("keeps the tagline", () => {
-    expect(html).toContain("<h1>Your CI is green. Can it fail?</h1>");
+  it("has the new headline", () => {
+    expect(html).toContain("Prove every CI gate can fail.");
   });
-  it("states the pain first in the lead", () => {
+  it("states the pain first in the sub", () => {
     expect(html).toContain("stays green on broken code protects nothing");
   });
-  it("shows the early-access note under both forms", () => {
-    const note = "Waitlist members get the alpha CLI first.";
-    expect(html.split(note)).toHaveLength(3);
-    expect(html.split("Joining the waitlist is free. No card.")).toHaveLength(3);
+  it("has exactly one signup form, the hero one", () => {
+    expect(html.match(/<form /g)).toHaveLength(1);
+    expect(html).toContain('id="join"');
+    expect(html).toContain("Free waitlist. No card. Members get early access.");
   });
-  it("explains drift alerts in the paid beta section", () => {
+  it.each(["< 1 s", "~1 min", "0 lines", "0 changes",
+    "Measured with the alpha on our 7 test repos. Large repos take longer."])("shows %s", (t) => {
+    expect(html).toContain(t.replace("<", "&lt;"));
+  });
+  it("keeps the waitlist form markup the function expects", () => {
+    expect(html).toContain('<form class="signup" id="join" method="post" action="/api/waitlist">');
+    expect(html).toContain('type="email" name="email"');
+    const hp = /<div class="hp"[^>]*>[\s\S]*?<\/div>/.exec(html)?.[0] ?? "";
+    expect(hp).toContain('name="gc_hp"');
+    expect(hp).toContain('aria-hidden="true"');
+  });
+  it("reads the tools line as a list to screen readers", () => {
+    const line = /<p class="tools">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
+    expect(line.replace(/<[^>]+>/g, "")).toBe("Works with Jest, Vitest, ESLint, Prettier and tsc in GitHub Actions.");
+  });
+  it("puts each miss reason in a .why span", () => {
+    expect(html.match(/class="dim why"/g)).toHaveLength(2);
+  });
+  it("explains drift alerts in the Team beta section", () => {
+    expect(html).toContain('id="beta"');
     expect(html).toContain("stops failing on bad code");
+  });
+  it("has no price and no free/open-source CLI pitch", () => {
+    expect(html).not.toMatch(/\$\d|per repo a month|open[- ]source|alpha CLI/i);
+    expect(html).not.toMatch(/\bMIT\b/);
+  });
+  it("has no inline styles or scripts (CSP)", () => {
+    expect(html).not.toMatch(/<style|style=|<script/);
+  });
+});
+
+describe("shared shell", () => {
+  it("includes about and contact pages", () => {
+    expect(pages).toEqual(expect.arrayContaining(["about.html", "contact.html", "privacy.html"]));
+  });
+  it.each(pages)("%s has the shared header and footer", (f) => {
+    const html = readFileSync(`public/${f}`, "utf8");
+    expect(html).toContain('<a class="btn" href="/#join">Join the beta</a>');
+    expect(html).toContain("© 2026 GateCanary. All rights reserved.");
+    for (const href of ["/about", "/contact", "/privacy"]) expect(html).toContain(`href="${href}"`);
+    const footer = /<footer class="site-foot">[\s\S]*?<\/footer>/.exec(html)?.[0] ?? "";
+    expect(footer).not.toBe("");
+    expect(footer).not.toContain("privacy@gatecanary.dev");
+  });
+  it.each([...pages.map((f) => `public/${f}`), "src/confirm-page.ts"])("%s spells the brand GateCanary", (p) => {
+    const text = readFileSync(p, "utf8");
+    expect(text).not.toMatch(/>gatecanary<|- gatecanary<\/title>|© gatecanary| gatecanary beta|of gatecanary\)/);
+  });
+});
+
+describe("beta wording", () => {
+  it.each([...pages.map((f) => `public/${f}`), "src/confirm-page.ts"])("%s never says paid beta", (p) => {
+    expect(readFileSync(p, "utf8")).not.toMatch(/paid beta/i);
+  });
+});
+
+describe("contact page", () => {
+  const html = readFileSync("public/contact.html", "utf8");
+  it("shows hello@ as link and text", () => {
+    expect(html).toContain('<a href="mailto:hello@gatecanary.dev">hello@gatecanary.dev</a>');
+  });
+});
+
+describe("about page", () => {
+  const html = readFileSync("public/about.html", "utf8");
+  it("names no person", () => {
+    expect(html).not.toContain("Anas");
+  });
+});
+
+describe("status pages", () => {
+  const statusPages = ["thanks", "confirmed", "invalid", "link-invalid", "error", "404"].map((f) => `public/${f}.html`);
+  it.each(statusPages)("%s opts into the outline header button", (p) => {
+    expect(readFileSync(p, "utf8")).toContain('<body class="status">');
+  });
+  it("the confirm page opts in too", () => {
+    expect(confirmPage("a", "b")).toContain('<body class="status">');
+  });
+  it.each(pages.filter((f) => !statusPages.includes(`public/${f}`)).map((f) => `public/${f}`))("%s keeps the green header button", (p) => {
+    expect(readFileSync(p, "utf8")).not.toContain('<body class="status">');
+  });
+  it.each(["thanks", "confirmed", "link-invalid", "404", "privacy"].map((f) => `public/${f}.html`))("%s back link has a 44px target class", (p) => {
+    expect(readFileSync(p, "utf8")).toContain('<a class="back" href="/">Back to GateCanary</a>');
+  });
+});
+
+describe("stylesheet rules", () => {
+  const css = readFileSync("public/style.css", "utf8");
+  it("makes the header sticky above 599px and static below", () => {
+    expect(css).toMatch(/\.top \{[^}]*position: sticky;[^}]*top: 0;[^}]*z-index: 5;[^}]*background: var\(--bg\)/);
+    const mobile = css.slice(css.indexOf("@media (max-width: 599px)"));
+    expect(mobile).toMatch(/\.top \{[^}]*position: static/);
+    expect(css).toMatch(/html \{[^}]*scroll-padding-top: calc\(65px \+ var\(--s3\)\)/);
+  });
+  it("styles the status header button as outline", () => {
+    expect(css).toMatch(/\.status \.top \.btn \{[^}]*background: transparent/);
+  });
+  it("limits the fixed th width to row headers", () => {
+    expect(css).not.toMatch(/\.prose th \{ width/);
+    expect(css.match(/\.prose th\[scope=row\] \{[^}]*width/g)).toHaveLength(2);
+  });
+  it("has no dead .top .btn:hover rule", () => {
+    expect(css).not.toMatch(/^\.top \.btn:hover/m);
   });
 });

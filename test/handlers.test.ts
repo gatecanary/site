@@ -21,7 +21,7 @@ function makeEnv(over: Record<string, unknown> = {}) {
     RESEND_AUDIENCE_ID: "aud-1",
     CONFIRM_SECRET: SECRET,
     SITE_URL: SITE,
-    FROM_EMAIL: "gatecanary <beta@gatecanary.dev>",
+    FROM_EMAIL: "GateCanary <beta@gatecanary.dev>",
     WAITLIST_KV: kv,
     ...over,
   } as never;
@@ -140,9 +140,9 @@ describe("handleSignup", () => {
       "POST https://api.resend.com/emails",
     ]);
     const mail = mock.calls[1].body as Record<string, string>;
-    expect(mail.from).toBe("gatecanary <beta@gatecanary.dev>");
+    expect(mail.from).toBe("GateCanary <beta@gatecanary.dev>");
     expect(mail.to).toBe("foo@example.com");
-    expect(mail.subject).toBe("Confirm your gatecanary beta signup");
+    expect(mail.subject).toBe("Confirm your GateCanary beta signup");
     const m = /https:\/\/gatecanary\.dev\/api\/confirm\?id=c1&t=([A-Za-z0-9_.-]+)/.exec(mail.text);
     expect(m).not.toBeNull();
     expect(await verifyToken("c1", m![1], START_MS / 1000, SECRET)).toBe(true);
@@ -657,8 +657,13 @@ describe("confirmPage", () => {
   it("has the same skip link, brand header and footer as the static pages", () => {
     const html = confirmPage("c1", "t");
     expect(html).toContain('<a class="skip" href="#main">Skip to content</a>');
-    expect(html).toContain('<header><a class="brand" href="/">gatecanary</a></header>');
-    expect(html).toContain('<main id="main">');
-    expect(html).toContain('<footer>\n<p><a href="/privacy">Privacy</a> · © gatecanary</p>\n</footer>');
+    expect(html).toContain('<header class="top">');
+    expect(html).toContain('<a class="brand" href="/" aria-label="GateCanary, home">');
+    expect(html).toContain('<a class="btn" href="/#join">Join the beta</a>');
+    expect(html).toContain('<main id="main" class="result">');
+    expect(html).toContain("You will get beta invites, product news and occasional requests for feedback or design partners. Unsubscribe in one click.");
+    expect(html).toContain('<footer class="site-foot">');
+    expect(html).toContain("© 2026 GateCanary. All rights reserved.");
+    for (const href of ["/about", "/contact", "/privacy"]) expect(html).toContain(`href="${href}"`);
   });
 });

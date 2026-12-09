@@ -3,24 +3,51 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>You are on the list - gatecanary</title>
-<meta name="description" content="Your gatecanary beta waitlist signup is confirmed.">
+<title>You are on the list - GateCanary</title>
+<meta name="description" content="Your GateCanary beta waitlist signup is confirmed.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 <meta name="robots" content="noindex">
 </head>
-<body>
+<body class="status">
 <a class="skip" href="#main">Skip to content</a>
-<header><a class="brand" href="/">gatecanary</a></header>
-<main id="main">
-<div class="result">
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="GateCanary, home">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" focusable="false">
+        <rect x="0.5" y="0.5" width="21" height="21" rx="6" fill="#14171d" stroke="#252a33"/>
+        <path d="M6 11.5l3.2 3.2L16 8" fill="none" stroke="#3ecf8e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      GateCanary
+    </a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="/#how">How it works</a></li>
+        <li><a href="/#beta">Team beta</a></li>
+      </ul>
+    </nav>
+    <a class="btn" href="/#join">Join the beta</a>
+  </div>
+</header>
+
+<main id="main" class="result">
 <h1>You are on the list</h1>
-<p>Your signup is confirmed. We will write when the paid beta opens. Every update email has an unsubscribe link.</p>
-<p><a href="/">Back to gatecanary</a></p>
-</div>
+<p>Your signup is confirmed. We will write when the Team beta opens. Every update email has an unsubscribe link.</p>
+<p><a class="back" href="/">Back to GateCanary</a></p>
 </main>
-<footer>
-<p><a href="/privacy">Privacy</a> · © gatecanary</p>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p class="copy"><strong>GateCanary</strong> · © 2026 GateCanary. All rights reserved.</p>
+    <nav aria-label="Footer">
+      <ul>
+        <li><a href="/about">About us</a></li>
+        <li><a href="/contact">Contact us</a></li>
+        <li><a href="/privacy">Privacy</a></li>
+      </ul>
+    </nav>
+  </div>
 </footer>
 </body>
 </html>
