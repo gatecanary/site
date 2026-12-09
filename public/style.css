@@ -111,6 +111,7 @@ input[type=email]:focus-visible { border-color: var(--accent); }
 .term-bar { display: flex; align-items: center; gap: var(--s1); padding: var(--s1) var(--s3); border-bottom: var(--b); font-size: 13px; color: var(--muted); min-height: 40px; }
 .term-bar i { width: 8px; height: 8px; border-radius: 50%; background: var(--rule); }
 .term pre { margin: 0; padding: var(--s3); overflow-x: auto; font: 14px/1.8 var(--mono); color: var(--term-fg); tab-size: 2; }
+.term pre:focus-visible { outline-offset: -3px; }
 .ok { color: var(--caught); }
 .bad { color: var(--missed); }
 .warn { color: var(--masked); }
