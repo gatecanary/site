@@ -109,9 +109,9 @@ function confirmMail(link: string, from: string, to: string) {
   return {
     from,
     to,
-    subject: "Confirm your gatecanary beta signup",
-    text: `Confirm your signup for the gatecanary beta:\n\n${link}\n\n${note}\n`,
-    html: `<p>Confirm your signup for the gatecanary beta:</p><p><a href="${escapeHtml(link)}">Confirm my signup</a></p><p>${note}</p>`,
+    subject: "Confirm your GateCanary beta signup",
+    text: `Confirm your signup for the GateCanary beta:\n\n${link}\n\n${note}\n`,
+    html: `<p>Confirm your signup for the GateCanary beta:</p><p><a href="${escapeHtml(link)}">Confirm my signup</a></p><p>${note}</p>`,
   };
 }
 

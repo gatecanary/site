@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { HtmlValidate } from "html-validate";
 import { describe, expect, it } from "vitest";
 import { confirmPage } from "../src/confirm-page";
+
+const pages = readdirSync("public").filter((f) => f.endsWith(".html"));
 
 // The confirm page is built by a Function, so `npm run lint:html` does not see it.
 describe("confirm page markup", () => {
@@ -18,7 +20,7 @@ describe("privacy page", () => {
   const html = readFileSync("public/privacy.html", "utf8");
   it.each([
     ["controller", "Anas El Husseini"],
-    ["controller country", "Anas El Husseini, Lebanon (founder of gatecanary)"],
+    ["controller country", "Anas El Husseini, Lebanon (founder of GateCanary)"],
     ["legitimate interest", "legitimate interest (GDPR Art. 6(1)(f))"],
     ["voluntary provision", "Giving your email address is voluntary."],
     ["pseudonymised keys", "pseudonymised, not anonymous"],
@@ -66,5 +68,36 @@ describe("landing page copy", () => {
   });
   it("has no inline styles or scripts (CSP)", () => {
     expect(html).not.toMatch(/<style|style=|<script/);
+  });
+});
+
+describe("shared shell", () => {
+  it("includes about and contact pages", () => {
+    expect(pages).toEqual(expect.arrayContaining(["about.html", "contact.html", "privacy.html"]));
+  });
+  it.each(pages)("%s has the shared header and footer", (f) => {
+    const html = readFileSync(`public/${f}`, "utf8");
+    expect(html).toContain('<a class="btn" href="/#join">Join the beta</a>');
+    expect(html).toContain("© 2026 GateCanary. All rights reserved.");
+    for (const href of ["/about", "/contact", "/privacy"]) expect(html).toContain(`href="${href}"`);
+    expect(html).not.toContain("mailto:privacy@gatecanary.dev\">privacy@gatecanary.dev</a></li>");
+  });
+  it.each([...pages.map((f) => `public/${f}`), "src/confirm-page.ts"])("%s spells the brand GateCanary", (p) => {
+    const text = readFileSync(p, "utf8");
+    expect(text).not.toMatch(/>gatecanary<|- gatecanary<\/title>|© gatecanary| gatecanary beta|of gatecanary\)/);
+  });
+});
+
+describe("contact page", () => {
+  const html = readFileSync("public/contact.html", "utf8");
+  it("shows hello@ as link and text", () => {
+    expect(html).toContain('<a href="mailto:hello@gatecanary.dev">hello@gatecanary.dev</a>');
+  });
+});
+
+describe("about page", () => {
+  const html = readFileSync("public/about.html", "utf8");
+  it("names no person", () => {
+    expect(html).not.toContain("Anas");
   });
 });

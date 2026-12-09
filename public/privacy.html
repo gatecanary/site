@@ -3,23 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy - gatecanary</title>
-<meta name="description" content="What gatecanary stores when you join the waitlist, why, and how to remove it.">
+<title>Privacy - GateCanary</title>
+<meta name="description" content="What GateCanary stores when you join the waitlist, why, and how to remove it.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header><a class="brand" href="/">gatecanary</a></header>
-<main id="main">
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="GateCanary, home">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" focusable="false">
+        <rect x="0.5" y="0.5" width="21" height="21" rx="6" fill="#14171d" stroke="#252a33"/>
+        <path d="M6 11.5l3.2 3.2L16 8" fill="none" stroke="#3ecf8e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      GateCanary
+    </a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="/#how">How it works</a></li>
+        <li><a href="/#beta">Team beta</a></li>
+      </ul>
+    </nav>
+    <a class="btn" href="/#join">Join the beta</a>
+  </div>
+</header>
+
+<main id="main" class="prose">
 <h1>Privacy</h1>
 <p class="muted">Last updated: 2026-12-09</p>
 <table>
 <caption class="muted">What we do with your data</caption>
 <tbody>
-<tr><th scope="row">Who is responsible</th><td>Anas El Husseini, Lebanon (founder of gatecanary). Contact: <a href="mailto:privacy@gatecanary.dev">privacy@gatecanary.dev</a>.</td></tr>
+<tr><th scope="row">Who is responsible</th><td>Anas El Husseini, Lebanon (founder of GateCanary). Contact: <a href="mailto:privacy@gatecanary.dev">privacy@gatecanary.dev</a>.</td></tr>
 <tr><th scope="row">Data we store</th><td>Your email address, the time you signed up, and whether you confirmed. The address is stored as unconfirmed until you confirm. The emails we send you and their delivery status. For abuse protection: keyed hashes of your IP address and email address. These hashes are pseudonymised, not anonymous. Cloudflare processes your IP address to deliver this site. If you write to us: your message and your address.</td></tr>
-<tr><th scope="row">Purpose</th><td>Invitations to the gatecanary beta, product news, and occasional requests for product feedback and invitations to become a design partner. Separately: keeping the signup form safe from abuse, and counting visits.</td></tr>
+<tr><th scope="row">Purpose</th><td>Invitations to the GateCanary beta, product news, and occasional requests for product feedback and invitations to become a design partner. Separately: keeping the signup form safe from abuse, and counting visits.</td></tr>
 <tr><th scope="row">Legal basis</th><td>Your consent (GDPR Art. 6(1)(a)), given when you sign up and confirm. You can withdraw it at any time with the unsubscribe link or by email to <a href="mailto:privacy@gatecanary.dev">privacy@gatecanary.dev</a>. This does not affect processing before the withdrawal. Abuse protection, site delivery and visit counts: our legitimate interest (GDPR Art. 6(1)(f)) in a working, abuse-free signup form and in knowing how many people visit. You can object to this at any time.</td></tr>
 <tr><th scope="row">Is it required?</th><td>Giving your email address is voluntary. No law or contract requires it. Without it, we cannot send you beta invitations.</td></tr>
 <tr><th scope="row">How long</th><td>Confirmed signups: until you ask us to delete your data. After you unsubscribe, we keep only your address marked as unsubscribed, so that we do not email you again, until you ask us to delete it. Unconfirmed signups: you get no further email, and we delete the address when you ask <a href="mailto:privacy@gatecanary.dev">privacy@gatecanary.dev</a>. Abuse-protection hashes: deleted automatically after 10 minutes or 24 hours, depending on the key. Sent emails and their delivery logs: Resend keeps them for 30 days (its retention for active Free, Pro and Scale plans), also after you unsubscribe. Emails you send us: kept until you ask us to delete them.</td></tr>
@@ -41,10 +60,20 @@
 </tbody>
 </table>
 <p>No cookies and no ad trackers. Cloudflare Web Analytics counts visits without cookies.</p>
-<p><a href="/">Back to gatecanary</a></p>
+<p><a href="/">Back to GateCanary</a></p>
 </main>
-<footer>
-<p><a href="/privacy">Privacy</a> · © gatecanary</p>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p class="copy"><strong>GateCanary</strong> · © 2026 GateCanary. All rights reserved.</p>
+    <nav aria-label="Footer">
+      <ul>
+        <li><a href="/about">About us</a></li>
+        <li><a href="/contact">Contact us</a></li>
+        <li><a href="/privacy">Privacy</a></li>
+      </ul>
+    </nav>
+  </div>
 </footer>
 </body>
 </html>

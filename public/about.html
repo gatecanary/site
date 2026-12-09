@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About - GateCanary</title>
+<meta name="description" content="What GateCanary does: it checks that your CI gates can still fail on bad code.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="GateCanary, home">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" focusable="false">
+        <rect x="0.5" y="0.5" width="21" height="21" rx="6" fill="#14171d" stroke="#252a33"/>
+        <path d="M6 11.5l3.2 3.2L16 8" fill="none" stroke="#3ecf8e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      GateCanary
+    </a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="/#how">How it works</a></li>
+        <li><a href="/#beta">Team beta</a></li>
+      </ul>
+    </nav>
+    <a class="btn" href="/#join">Join the beta</a>
+  </div>
+</header>
+
+<main id="main" class="prose">
+<h1>About GateCanary</h1>
+<p>GateCanary checks that your CI can still say no. A test, lint or type check that stays green on broken code protects nothing, and nobody notices until a bug ships.</p>
+<p>GateCanary plants one known bug per gate in a throwaway copy of your repo, runs each gate the way your CI runs it, and reports which gates go red. Your code stays on your machine or in your CI.</p>
+<p>We build it for teams that own their CI and have no platform team. The Team beta adds weekly re-checks and an alert when a gate stops failing on bad code.</p>
+<p><a class="btn" href="/#join">Join the beta</a></p>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <p class="copy"><strong>GateCanary</strong> · © 2026 GateCanary. All rights reserved.</p>
+    <nav aria-label="Footer">
+      <ul>
+        <li><a href="/about">About us</a></li>
+        <li><a href="/contact">Contact us</a></li>
+        <li><a href="/privacy">Privacy</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

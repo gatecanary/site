@@ -1,6 +1,6 @@
 # site
 
-Source for gatecanary.dev: a static landing page and a waitlist.
+Source for GateCanary (gatecanary.dev): a static landing page and a waitlist.
 
 Layout:
 
@@ -41,7 +41,7 @@ There is no `wrangler.toml`. The functions read these. Set them in the Cloudflar
 | `RESEND_AUDIENCE_ID` | variable | Resend audience ID for the waitlist |
 | `CONFIRM_SECRET` | secret | At least 32 random bytes, base64 |
 | `SITE_URL` | variable | `https://gatecanary.dev` |
-| `FROM_EMAIL` | variable | `gatecanary <beta@gatecanary.dev>` |
+| `FROM_EMAIL` | variable | `GateCanary <beta@gatecanary.dev>` |
 | `WAITLIST_KV` | KV binding | Workers KV namespace for throttling |
 
 ## Deploy
@@ -52,7 +52,7 @@ Founder steps:
 
 1. Cloudflare > Workers & Pages > Create > Pages > Connect to Git > `gatecanary/site`. Project name `gatecanary-site`, build command empty, output directory `public`, production branch `main`.
 2. Storage > KV: create the namespace `gatecanary-waitlist`. In the Pages project: Settings > Bindings > KV, name `WAITLIST_KV`, that namespace.
-3. Pages > Settings > Variables and Secrets (Production): `RESEND_API_KEY` (secret), `CONFIRM_SECRET` (secret; `openssl rand -base64 32`), `RESEND_AUDIENCE_ID`, `SITE_URL`, `FROM_EMAIL`. Then redeploy.
+3. Pages > Settings > Variables and Secrets (Production): `RESEND_API_KEY` (secret), `CONFIRM_SECRET` (secret; `openssl rand -base64 32`), `RESEND_AUDIENCE_ID`, `SITE_URL`, `FROM_EMAIL` (set it to `GateCanary <beta@gatecanary.dev>`). Then redeploy.
 4. Pages > Custom domains: `gatecanary.dev` and `www.gatecanary.dev`. Add a redirect rule from `www.gatecanary.dev` to `gatecanary.dev`.
 5. Pages > Metrics: enable Web Analytics.
 6. Cloudflare > SSL/TLS > Edge Certificates: enable HSTS for `gatecanary.dev` (after HTTPS works on both hostnames).
