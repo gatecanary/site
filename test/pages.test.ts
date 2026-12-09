@@ -19,25 +19,28 @@ describe("confirm page markup", () => {
 describe("privacy page", () => {
   const html = readFileSync("public/privacy.html", "utf8");
   it.each([
-    ["controller", "Anas El Husseini"],
-    ["controller country", "Anas El Husseini, Lebanon (founder of GateCanary)"],
+    ["controller", "GateCanary (“we”, “us”) runs gatecanary.dev"],
+    ["contact", "privacy@gatecanary.dev"],
+    ["legal basis consent", "Art. 6(1)(a)"],
     ["legitimate interest", "legitimate interest (GDPR Art. 6(1)(f))"],
     ["voluntary provision", "Giving your email address is voluntary."],
-    ["pseudonymised keys", "pseudonymised, not anonymous"],
-    ["throttle lifetimes", "10 minutes"],
-    ["recipient: email provider", "the founder's email provider"],
+    ["pseudonymised", "pseudonymised form, not anonymous"],
+    ["security retention", "deleted automatically within 24 hours"],
+    ["recipients", "We use service providers"],
     ["last updated", "Last updated: 2026-12-09"],
-    ["hello@ routed", "forwards mail sent to hello@, privacy@ and beta@ to the founder's email provider"],
-    ["hello@ stored", "Stores email that you send to hello@, privacy@ or beta@."],
-    ["legal basis", "Art. 6(1)(a)"],
     ["withdraw consent", "withdraw"],
     ["rights", "data portability"],
     ["complaint", "data protection authority"],
     ["transfers", "United States"],
-    ["no automated decisions", "automated decisions"],
+    ["automated decisions", "no automated decisions"],
+    ["response time", "We answer within one month."],
   ])("states %s", (_name, text) => {
     expect(html).toContain(text);
   });
+  it.each(["Anas", "Lebanon", "founder", "Cloudflare", "Resend", "Email Routing", "eu-west", "hello@", "beta@", "KV"])(
+    "does not leak internal detail %s", (t) => {
+      expect(html).not.toContain(t);
+    });
   it("names no EU representative, postal address or specific transfer safeguard", () => {
     expect(html).not.toMatch(/representative|Standard Contractual|Privacy Framework|SCC/);
   });
@@ -123,6 +126,11 @@ describe("about page", () => {
   const html = readFileSync("public/about.html", "utf8");
   it("names no person", () => {
     expect(html).not.toContain("Anas");
+  });
+  it("has no button in <main>", () => {
+    const main = /<main[\s\S]*?<\/main>/.exec(html)?.[0] ?? "";
+    expect(main).not.toBe("");
+    expect(main).not.toContain('class="btn"');
   });
 });
 
