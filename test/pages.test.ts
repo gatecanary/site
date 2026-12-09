@@ -18,6 +18,13 @@ describe("privacy page", () => {
   const html = readFileSync("public/privacy.html", "utf8");
   it.each([
     ["controller", "Anas El Husseini"],
+    ["controller country", "Anas El Husseini, Lebanon (founder of gatecanary)"],
+    ["legitimate interest", "legitimate interest (GDPR Art. 6(1)(f))"],
+    ["voluntary provision", "Giving your email address is voluntary."],
+    ["pseudonymised keys", "pseudonymised, not anonymous"],
+    ["throttle lifetimes", "10 minutes"],
+    ["recipient: email provider", "the founder's email provider"],
+    ["last updated", "Last updated: 2026-12-09"],
     ["legal basis", "Art. 6(1)(a)"],
     ["withdraw consent", "withdraw"],
     ["rights", "data portability"],
@@ -26,6 +33,9 @@ describe("privacy page", () => {
     ["no automated decisions", "automated decisions"],
   ])("states %s", (_name, text) => {
     expect(html).toContain(text);
+  });
+  it("names no EU representative, postal address or specific transfer safeguard", () => {
+    expect(html).not.toMatch(/representative|Standard Contractual|Privacy Framework|SCC/);
   });
 });
 
