@@ -97,6 +97,7 @@ Founder setup:
 3. GitHub > `gatecanary/site` > Settings > Secrets and variables > Actions: add secrets `CF_API_TOKEN` and `CF_ACCOUNT_ID`.
 4. Run the workflow once by hand: Actions > Usage check > Run workflow. Read the table in the run summary. Exit code 2 with a GraphQL error means a dataset name or field is wrong: see the note below.
 5. GitHub > Settings > Notifications > Actions: make sure failed workflow runs send email.
+6. Make yourself the alert recipient. GitHub sends scheduled-run failures to the person who last enabled the workflow or changed its schedule, not to everyone. Signed in as the person who should get the alerts: Actions > Usage check > ⋯ > Disable workflow, then Enable workflow. Do this again after anyone else edits the schedule. A manual run does not prove that scheduled alerts reach you.
 
 Run it locally with the same token: `CF_API_TOKEN=... CF_ACCOUNT_ID=... node scripts/usage-check.mjs`. The script never prints the token.
 
