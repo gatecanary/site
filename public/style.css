@@ -154,7 +154,8 @@ input[type=email]:focus-visible { border-color: var(--accent); }
 
 /* Hero */
 .hero { padding-top: var(--s8); }
-.hero .sub { margin-top: var(--s3); max-width: 36rem; font-size: 1.125rem; line-height: 1.6; color: var(--muted); }
+.hero h1 { margin-bottom: var(--s3); }
+.hero .sub { max-width: 36rem; font-size: 1.125rem; line-height: 1.6; color: var(--muted); }
 
 /* The proof report: the one place where the verdict colours live. */
 .term { margin: var(--s7) 0 0; background: var(--term-bg); border: var(--b); border-radius: var(--r-win); overflow: hidden; font-family: var(--mono-brand); font-synthesis: none; }
@@ -259,9 +260,10 @@ input[type=email]:focus-visible { border-color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
-/* Wide screens: the hero is a split, copy on the left and the proof report on the right. */
+/* Wide screens: the headline runs on one line across the full width, then a split under it: copy on the left, the proof report on the right, both starting at the same height. */
 @media (min-width: 1000px) {
-  .hero .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: var(--s7); align-items: center; }
+  .hero .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: var(--s7); align-items: start; }
+  .hero h1 { grid-column: 1 / -1; margin-bottom: var(--s6); white-space: nowrap; }
   .hero .term { margin-top: 0; }
 }
 
