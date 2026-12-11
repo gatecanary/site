@@ -200,8 +200,6 @@ input[type=email]:focus-visible { border-color: var(--accent); }
 .facts > div { display: grid; grid-template-columns: 200px minmax(0, 1fr); column-gap: var(--s4); padding-block: 12px; border-bottom: var(--b); }
 .facts dt { color: var(--muted); font-size: 15px; line-height: 24px; }
 .facts dd { margin: 0; font-family: var(--mono-brand); font-synthesis: none; font-size: 14px; font-weight: 400; line-height: 24px; }
-.foot { margin-top: var(--s2); font-size: 13px; color: var(--muted); }
-.foot + .foot { margin-top: 4px; }
 
 /* Sections and benefits: a 2 x 2 list on hairlines, not four equal boxes. */
 .sec { padding-block: var(--s8) 0; }

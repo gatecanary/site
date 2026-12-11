@@ -59,11 +59,16 @@ describe("landing page copy", () => {
     expect(html).toContain('id="join"');
     expect(html).toContain("Free waitlist. No card. Members get early access.");
   });
-  it.each(["What a run is", "JS/TS · Python · Go*", "Tests, linters, type checks, formatters and pre-commit hooks",
+  it.each(["What a run is", "JS/TS · Python · Go", "Tests, linters, type checks, formatters and pre-commit hooks",
     "Under 1 s for all your workflows", "About 1 min per repo, in Docker", "Never leaves your machine",
-    "Unchanged after a run", "Measured with the alpha on our 7 test repos. Large repos take longer.",
-    "* Go support ships in the next release."])("shows %s", (t) => {
+    "Unchanged after a run"])("shows %s", (t) => {
     expect(html).toContain(t);
+  });
+  it("has no spec sheet footnotes", () => {
+    expect(html).not.toContain("Measured with the alpha on our 7 test repos");
+    expect(html).not.toContain("Go support ships in the next release");
+    expect(html).not.toContain("Go*");
+    expect(html).not.toContain('class="foot"');
   });
   it("lists the run facts in a description list", () => {
     const dl = /<dl class="facts">[\s\S]*?<\/dl>/.exec(html)?.[0] ?? "";
