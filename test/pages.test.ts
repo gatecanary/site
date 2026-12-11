@@ -48,8 +48,8 @@ describe("privacy page", () => {
 
 describe("landing page copy", () => {
   const html = readFileSync("public/index.html", "utf8");
-  it("has the new headline", () => {
-    expect(html).toContain("Prove every CI gate can fail.");
+  it("has the new headline, with no trailing period", () => {
+    expect(html).toContain('<h1 id="h1">Prove every CI gate can fail</h1>');
   });
   it("states the pain first in the sub", () => {
     expect(html).toContain("stays green on broken code protects nothing");
@@ -59,9 +59,21 @@ describe("landing page copy", () => {
     expect(html).toContain('id="join"');
     expect(html).toContain("Free waitlist. No card. Members get early access.");
   });
-  it.each(["< 1 s", "~1 min", "0 lines", "0 changes",
-    "Measured with the alpha on our 7 test repos. Large repos take longer."])("shows %s", (t) => {
-    expect(html).toContain(t.replace("<", "&lt;"));
+  it.each(["What a run is", "JS/TS · Python · Go", "Tests, linters, type checks, formatters and pre-commit hooks",
+    "Under 1 s for all your workflows", "About 1 min per repo, in Docker", "Never leaves your machine",
+    "Unchanged after a run"])("shows %s", (t) => {
+    expect(html).toContain(t);
+  });
+  it("has no spec sheet footnotes", () => {
+    expect(html).not.toContain("Measured with the alpha on our 7 test repos");
+    expect(html).not.toContain("Go support ships in the next release");
+    expect(html).not.toContain("Go*");
+    expect(html).not.toContain('class="foot"');
+  });
+  it("lists the run facts in a description list", () => {
+    const dl = /<dl class="facts">[\s\S]*?<\/dl>/.exec(html)?.[0] ?? "";
+    expect(dl.match(/<dt>/g)).toHaveLength(6);
+    expect(dl.match(/<dd>/g)).toHaveLength(6);
   });
   it("keeps the waitlist form markup the function expects", () => {
     expect(html).toContain('<form class="signup" id="join" method="post" action="/api/waitlist">');
@@ -75,7 +87,10 @@ describe("landing page copy", () => {
     expect(line.replace(/<[^>]+>/g, "")).toBe("Works with Jest, Vitest, ESLint, Prettier and tsc in GitHub Actions.");
   });
   it("puts each miss reason in a .why span", () => {
-    expect(html.match(/class="dim why"/g)).toHaveLength(2);
+    expect(html.match(/class="dim why"/g)).toHaveLength(3);
+  });
+  it("shows every failing verdict in the example report", () => {
+    for (const v of ["CAUGHT", "MISSED", "MASKED", "BLIND"]) expect(html).toContain(`<span class="v">${v}</span>`);
   });
   it("explains drift alerts in the Team beta section", () => {
     expect(html).toContain('id="beta"');
@@ -136,13 +151,13 @@ describe("about page", () => {
 
 describe("status pages", () => {
   const statusPages = ["thanks", "confirmed", "invalid", "link-invalid", "error", "404"].map((f) => `public/${f}.html`);
-  it.each(statusPages)("%s opts into the outline header button", (p) => {
+  it.each(statusPages)("%s is marked as a status page", (p) => {
     expect(readFileSync(p, "utf8")).toContain('<body class="status">');
   });
-  it("the confirm page opts in too", () => {
+  it("the confirm page is marked as a status page too", () => {
     expect(confirmPage("a", "b")).toContain('<body class="status">');
   });
-  it.each(pages.filter((f) => !statusPages.includes(`public/${f}`)).map((f) => `public/${f}`))("%s keeps the green header button", (p) => {
+  it.each(pages.filter((f) => !statusPages.includes(`public/${f}`)).map((f) => `public/${f}`))("%s is not marked as a status page", (p) => {
     expect(readFileSync(p, "utf8")).not.toContain('<body class="status">');
   });
   it.each(["thanks", "confirmed", "link-invalid", "404", "privacy"].map((f) => `public/${f}.html`))("%s back link has a 44px target class", (p) => {
@@ -158,15 +173,26 @@ describe("stylesheet rules", () => {
     expect(mobile).toMatch(/\.top \{[^}]*position: static/);
     expect(css).toMatch(/html \{[^}]*scroll-padding-top: calc\(65px \+ var\(--s3\)\)/);
   });
-  it("styles the status header button as outline", () => {
-    expect(css).toMatch(/\.status \.top \.btn \{[^}]*background: transparent/);
+  it("styles the header button as outline on every page", () => {
+    expect(css).toMatch(/^\.top \.btn \{[^}]*background: transparent/m);
   });
   it("limits the fixed th width to row headers", () => {
     expect(css).not.toMatch(/\.prose th \{ width/);
     expect(css.match(/\.prose th\[scope=row\] \{[^}]*width/g)).toHaveLength(2);
   });
-  it("has no dead .top .btn:hover rule", () => {
-    expect(css).not.toMatch(/^\.top \.btn:hover/m);
+  it("keeps the header button hover an outline, not a fill", () => {
+    expect(css).toMatch(/^\.top \.btn:hover \{[^}]*background: transparent/m);
+  });
+  it("loads the mono font from the site itself, with swap", () => {
+    expect(css).toMatch(/@font-face \{[^}]*src: url\("\/fonts\/JetBrainsMono-Regular\.woff2"\) format\("woff2"\);[^}]*font-display: swap;/);
+    expect(css).not.toMatch(/url\(["']?(https?:)?\/\//);
+  });
+});
+
+describe("self-hosted font", () => {
+  it("ships a real woff2 file and its OFL licence", () => {
+    expect(readFileSync("public/fonts/JetBrainsMono-Regular.woff2").subarray(0, 4).toString()).toBe("wOF2");
+    expect(readFileSync("public/fonts/OFL.txt", "utf8")).toContain("SIL Open Font License, Version 1.1");
   });
 });
 
