@@ -149,7 +149,7 @@ input[type=email]:focus-visible { border-color: var(--accent); }
   position: absolute; right: 0; top: calc(100% + var(--s1)); z-index: 6; min-width: 200px;
   padding: var(--s1); background: var(--panel); border: var(--b); border-radius: var(--r-card);
 }
-.nav-menu nav a { display: flex; padding: 0 var(--s2); border-radius: var(--r-xs); color: var(--fg); }
+.nav-menu nav a { display: flex; padding: 0 var(--s2); border-radius: 4px; color: var(--fg); }
 .nav-menu nav a:hover { background: var(--raised); color: var(--fg); }
 
 /* Hero */
