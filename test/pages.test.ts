@@ -48,8 +48,8 @@ describe("privacy page", () => {
 
 describe("landing page copy", () => {
   const html = readFileSync("public/index.html", "utf8");
-  it("has the new headline", () => {
-    expect(html).toContain("Prove every CI gate can fail.");
+  it("has the new headline, with no trailing period", () => {
+    expect(html).toContain('<h1 id="h1">Prove every CI gate can fail</h1>');
   });
   it("states the pain first in the sub", () => {
     expect(html).toContain("stays green on broken code protects nothing");
@@ -75,7 +75,10 @@ describe("landing page copy", () => {
     expect(line.replace(/<[^>]+>/g, "")).toBe("Works with Jest, Vitest, ESLint, Prettier and tsc in GitHub Actions.");
   });
   it("puts each miss reason in a .why span", () => {
-    expect(html.match(/class="dim why"/g)).toHaveLength(2);
+    expect(html.match(/class="dim why"/g)).toHaveLength(3);
+  });
+  it("shows every failing verdict in the example report", () => {
+    for (const v of ["CAUGHT", "MISSED", "MASKED", "BLIND"]) expect(html).toContain(`<span class="v">${v}</span>`);
   });
   it("explains drift alerts in the Team beta section", () => {
     expect(html).toContain('id="beta"');
@@ -136,13 +139,13 @@ describe("about page", () => {
 
 describe("status pages", () => {
   const statusPages = ["thanks", "confirmed", "invalid", "link-invalid", "error", "404"].map((f) => `public/${f}.html`);
-  it.each(statusPages)("%s opts into the outline header button", (p) => {
+  it.each(statusPages)("%s is marked as a status page", (p) => {
     expect(readFileSync(p, "utf8")).toContain('<body class="status">');
   });
-  it("the confirm page opts in too", () => {
+  it("the confirm page is marked as a status page too", () => {
     expect(confirmPage("a", "b")).toContain('<body class="status">');
   });
-  it.each(pages.filter((f) => !statusPages.includes(`public/${f}`)).map((f) => `public/${f}`))("%s keeps the green header button", (p) => {
+  it.each(pages.filter((f) => !statusPages.includes(`public/${f}`)).map((f) => `public/${f}`))("%s is not marked as a status page", (p) => {
     expect(readFileSync(p, "utf8")).not.toContain('<body class="status">');
   });
   it.each(["thanks", "confirmed", "link-invalid", "404", "privacy"].map((f) => `public/${f}.html`))("%s back link has a 44px target class", (p) => {
@@ -158,15 +161,26 @@ describe("stylesheet rules", () => {
     expect(mobile).toMatch(/\.top \{[^}]*position: static/);
     expect(css).toMatch(/html \{[^}]*scroll-padding-top: calc\(65px \+ var\(--s3\)\)/);
   });
-  it("styles the status header button as outline", () => {
-    expect(css).toMatch(/\.status \.top \.btn \{[^}]*background: transparent/);
+  it("styles the header button as outline on every page", () => {
+    expect(css).toMatch(/^\.top \.btn \{[^}]*background: transparent/m);
   });
   it("limits the fixed th width to row headers", () => {
     expect(css).not.toMatch(/\.prose th \{ width/);
     expect(css.match(/\.prose th\[scope=row\] \{[^}]*width/g)).toHaveLength(2);
   });
-  it("has no dead .top .btn:hover rule", () => {
-    expect(css).not.toMatch(/^\.top \.btn:hover/m);
+  it("keeps the header button hover an outline, not a fill", () => {
+    expect(css).toMatch(/^\.top \.btn:hover \{[^}]*background: transparent/m);
+  });
+  it("loads the mono font from the site itself, with swap", () => {
+    expect(css).toMatch(/@font-face \{[^}]*src: url\("\/fonts\/JetBrainsMono-Regular\.woff2"\) format\("woff2"\);[^}]*font-display: swap;/);
+    expect(css).not.toMatch(/url\(["']?(https?:)?\/\//);
+  });
+});
+
+describe("self-hosted font", () => {
+  it("ships a real woff2 file and its OFL licence", () => {
+    expect(readFileSync("public/fonts/JetBrainsMono-Regular.woff2").subarray(0, 4).toString()).toBe("wOF2");
+    expect(readFileSync("public/fonts/OFL.txt", "utf8")).toContain("SIL Open Font License, Version 1.1");
   });
 });
 
