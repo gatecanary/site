@@ -8,6 +8,7 @@
 <link rel="icon" href="/favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
+<link rel="preload" href="/fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -18,39 +19,52 @@
       <img src="/logo-64.png" srcset="/logo-64.png 1x, /logo-128.png 2x" width="32" height="32" alt="">
       GateCanary
     </a>
-    <nav aria-label="Main">
+    <nav class="nav-wide" aria-label="Main">
       <ul>
         <li><a href="/#how">How it works</a></li>
         <li><a href="/#beta">Team beta</a></li>
       </ul>
     </nav>
     <a class="btn" href="/#join">Join the beta</a>
+    <details class="nav-menu">
+      <summary>Menu</summary>
+      <nav aria-label="Menu">
+        <ul>
+          <li><a href="/#how">How it works</a></li>
+          <li><a href="/#beta">Team beta</a></li>
+        </ul>
+      </nav>
+    </details>
   </div>
 </header>
 
 <main id="main">
   <section class="hero" aria-labelledby="h1">
     <div class="wrap">
-      <h1 id="h1">Prove every CI gate can fail.</h1>
-      <p class="sub">A test, lint or type check that stays green on broken code protects nothing. GateCanary plants one known bug per gate in a throwaway copy of your repo, runs the gate the way your CI does, and shows which gates really go red.</p>
+      <div class="hero-copy">
+        <h1 id="h1">Prove every CI gate can fail</h1>
+        <p class="sub">A test, lint or type check that stays green on broken code protects nothing. GateCanary plants one known bug per gate in a throwaway copy of your repo, runs the gate the way your CI does, and shows which gates really go red.</p>
 
-      <form class="signup" id="join" method="post" action="/api/waitlist">
-        <label for="email">Work email</label>
-        <div class="row">
-          <input type="email" name="email" id="email" required autocomplete="email">
-          <button type="submit">Join the beta</button>
-        </div>
-        <div class="hp" aria-hidden="true"><label for="gc_hp">Leave this field empty</label><input type="text" name="gc_hp" id="gc_hp" tabindex="-1" autocomplete="off"></div>
-        <p class="note">Free waitlist. No card. Members get early access. <a href="/privacy">Privacy</a></p>
-      </form>
+        <form class="signup" id="join" method="post" action="/api/waitlist">
+          <label for="email">Work email</label>
+          <div class="row">
+            <input type="email" name="email" id="email" required autocomplete="email">
+            <button type="submit">Join the beta</button>
+          </div>
+          <div class="hp" aria-hidden="true"><label for="gc_hp">Leave this field empty</label><input type="text" name="gc_hp" id="gc_hp" tabindex="-1" autocomplete="off"></div>
+          <p class="note">Free waitlist. No card. Members get early access. <a href="/privacy">Privacy</a></p>
+        </form>
+      </div>
 
       <section class="term" aria-label="Example output">
-        <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>Example output</span></div>
-<pre tabindex="0"><span class="dim">$</span> gatecanary prove
-<span class="ok">✓ CAUGHT</span>  ci.yml#test   jest
-<span class="bad">✗ MISSED</span>  ci.yml#lint   eslint   <span class="dim why">ESLint warnings never fail the step
-</span><span class="warn">! MASKED</span>  ci.yml#types  tsc      <span class="dim why">|| true hides the exit code
-</span><span class="total">1 of 3 gates can fail.</span></pre>
+        <div class="term-bar"><span><span class="dim" aria-hidden="true">$ </span>gatecanary prove</span> <span class="dim">Example output</span></div>
+        <ol class="gates">
+          <li class="gate v-caught"><span class="v">CAUGHT</span> <span class="id">ci.yml#test</span> <span class="tool">jest</span> <span class="trace" aria-hidden="true"></span></li>
+          <li class="gate v-missed"><span class="v">MISSED</span> <span class="id">ci.yml#lint</span> <span class="tool">eslint</span> <span class="trace" aria-hidden="true"></span> <span class="dim why">ESLint warnings never fail the step</span></li>
+          <li class="gate v-masked"><span class="v">MASKED</span> <span class="id">ci.yml#types</span> <span class="tool">tsc</span> <span class="trace" aria-hidden="true"></span> <span class="dim why">|| true hides the exit code</span></li>
+          <li class="gate v-blind"><span class="v">BLIND</span> <span class="id">ci.yml#format</span> <span class="tool">prettier</span> <span class="trace" aria-hidden="true"></span> <span class="dim why">Checks docs/ only, never the planted file</span></li>
+        </ol>
+        <p class="total">1 of 4 gates can fail</p>
       </section>
     </div>
   </section>
@@ -70,11 +84,11 @@
   <section class="sec" aria-labelledby="benefits-h">
     <div class="wrap">
       <h2 id="benefits-h" class="vh">Benefits</h2>
-      <ul class="grid4">
-        <li class="card"><h3>Find gates that cannot fail.</h3><p>See which tests, linters and type checks pass on broken code, before a real bug gets through.</p></li>
-        <li class="card"><h3>Know why a gate missed.</h3><p>Each miss names its cause, such as <code>|| true</code>, pipefail off, <code>continue-on-error</code>, warn-only ESLint or <code>--passWithNoTests</code>.</p></li>
-        <li class="card"><h3>Keep your code private.</h3><p>Runs on your machine or in your CI. The Team beta receives results only, never code.</p></li>
-        <li class="card"><h3>Catch drift after AI edits.</h3><p>AI agents and workflow edits can silence a check to get green. Weekly re-checks show it at once.</p></li>
+      <ul class="benefits">
+        <li><h3>Find gates that cannot fail</h3><p>See which tests, linters and type checks pass on broken code, before a real bug gets through.</p></li>
+        <li><h3>Know why a gate missed</h3><p>Each miss names its cause, such as <code>|| true</code>, pipefail off, <code>continue-on-error</code>, warn-only ESLint or <code>--passWithNoTests</code>.</p></li>
+        <li><h3>Keep your code private</h3><p>Runs on your machine or in your CI. The Team beta receives results only, never code.</p></li>
+        <li><h3>Catch drift after AI edits</h3><p>AI agents and workflow edits can silence a check to get green. Weekly re-checks show it at once.</p></li>
       </ul>
     </div>
   </section>
@@ -83,12 +97,19 @@
     <div class="wrap">
       <h2 id="how-h">How it works</h2>
       <ol class="pipe">
-        <li><h3>Discover.</h3><p>Find the quality gates in your GitHub Actions workflows.</p></li>
-        <li><h3>Plant.</h3><p>Add one known bug per gate, in a throwaway copy.</p></li>
-        <li><h3>Run.</h3><p>Run each gate the way your CI runs it, in Docker.</p></li>
-        <li><h3>Verdict.</h3><p>Each gate is caught, missed or masked.</p></li>
+        <li><h3>Discover</h3><p>Find the quality gates in your GitHub Actions workflows.</p></li>
+        <li><h3>Plant</h3><p>Add one known bug per gate, in a throwaway copy.</p></li>
+        <li><h3>Run</h3><p>Run each gate the way your CI runs it, in Docker.</p></li>
+        <li><h3>Verdict</h3><p>Each gate is caught, missed, masked or blind.</p>
+          <ul class="verdicts" aria-hidden="true">
+            <li class="v v-caught">CAUGHT</li>
+            <li class="v v-missed">MISSED</li>
+            <li class="v v-masked">MASKED</li>
+            <li class="v v-blind">BLIND</li>
+          </ul>
+        </li>
       </ol>
-      <p class="tools">Works with <span>Jest</span><span class="vh">,</span> <span>Vitest</span><span class="vh">,</span> <span>ESLint</span><span class="vh">,</span> <span>Prettier</span><span class="vh"> and</span> <span>tsc</span> in GitHub Actions.</p>
+      <p class="tools">Works with <span>Jest</span>, <span>Vitest</span>, <span>ESLint</span>, <span>Prettier</span> and <span>tsc</span> in GitHub Actions.</p>
     </div>
   </section>
 
@@ -98,10 +119,10 @@
       <div class="panel">
         <h3>Your gates, proven every week</h3>
         <ul>
-          <li>Weekly re-checks of every gate.</li>
-          <li>Slack or email alert when a gate stops failing on bad code.</li>
-          <li>History per repo.</li>
-          <li>Your code stays in your CI; only results reach us.</li>
+          <li>Weekly re-checks of every gate</li>
+          <li>Slack or email alert when a gate stops failing on bad code</li>
+          <li>History per repo</li>
+          <li>Your code stays in your CI; only results reach us</li>
         </ul>
         <a class="btn" href="/#join">Join the beta</a>
       </div>
@@ -111,7 +132,7 @@
 
 <footer class="site-foot">
   <div class="wrap">
-    <p class="copy"><strong>GateCanary</strong> · © 2026 GateCanary. All rights reserved.</p>
+    <p class="copy">© 2026 GateCanary. All rights reserved.</p>
     <nav aria-label="Footer">
       <ul>
         <li><a href="/about">About us</a></li>

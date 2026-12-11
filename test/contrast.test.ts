@@ -34,6 +34,7 @@ const pairs: [string, string][] = [
   ["caught", "term-bg"],
   ["missed", "term-bg"],
   ["masked", "term-bg"],
+  ["blind", "term-bg"],
 ];
 
 describe("WCAG AA contrast (text and links >= 4.5:1)", () => {
