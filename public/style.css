@@ -3,7 +3,7 @@
    Yellow (the logo colour) is rare: the hero action, the beta action, focus, links in prose and the last step.
    Verdict colours (caught, missed, masked, blind) live only in the proof report and the Verdict step.
    System fonts for the interface. JetBrains Mono (self-hosted, OFL, see /fonts/OFL.txt) only for
-   the report, figures and verdict tokens. The CSP allows no third-party styles or fonts. */
+   the report, spec values and verdict tokens. The CSP allows no third-party styles or fonts. */
 @font-face {
   font-family: "JetBrains Mono";
   src: url("/fonts/JetBrainsMono-Regular.woff2") format("woff2");
@@ -195,17 +195,13 @@ input[type=email]:focus-visible { border-color: var(--accent); }
   mask: var(--trace) center / contain no-repeat;
 }
 
-/* Numbers band */
-.band { margin-top: var(--s8); border-block: var(--b); background: var(--panel); padding-block: var(--s6); }
-.nums { display: grid; grid-template-columns: repeat(4, 1fr); }
-.nums li { padding-inline: var(--s3); border-left: var(--b); }
-.nums li:first-child { padding-left: 0; border-left: 0; }
-.nums .fig {
-  display: block; font-family: var(--mono-brand); font-synthesis: none; font-size: clamp(1.5rem, 2.8vw, 2.25rem); font-weight: 400; line-height: 1.1;
-  letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap;
-}
-.nums span { display: block; margin-top: var(--s1); color: var(--muted); font-size: 15px; line-height: 1.45; }
-.foot { margin-top: var(--s4); font-size: 13px; color: var(--muted); }
+/* Spec sheet: a datasheet list on hairlines. Label left in the muted text colour, value right in mono. */
+.facts { border-top: var(--b); }
+.facts > div { display: grid; grid-template-columns: 200px minmax(0, 1fr); column-gap: var(--s4); padding-block: 12px; border-bottom: var(--b); }
+.facts dt { color: var(--muted); font-size: 15px; line-height: 24px; }
+.facts dd { margin: 0; font-family: var(--mono-brand); font-synthesis: none; font-size: 14px; font-weight: 400; line-height: 24px; }
+.foot { margin-top: var(--s2); font-size: 13px; color: var(--muted); }
+.foot + .foot { margin-top: 4px; }
 
 /* Sections and benefits: a 2 x 2 list on hairlines, not four equal boxes. */
 .sec { padding-block: var(--s8) 0; }
@@ -273,9 +269,6 @@ input[type=email]:focus-visible { border-color: var(--accent); }
 
 @media (max-width: 999px) {
   :root { --gut: var(--s3); }
-  .nums { grid-template-columns: 1fr 1fr; row-gap: var(--s3); }
-  .nums li:nth-child(odd) { padding-left: 0; border-left: 0; }
-  .nums li:nth-child(n+3) { padding-top: var(--s3); border-top: var(--b); }
   .benefits { column-gap: var(--s4); }
 }
 
@@ -300,7 +293,7 @@ input[type=email]:focus-visible { border-color: var(--accent); }
   }
   .gate .trace { width: 80px; height: 16px; justify-self: end; }
   .gate .why { margin-top: 0; }
-  .band { margin-top: var(--s7); padding-block: var(--s5); }
+  .facts > div { grid-template-columns: 1fr; row-gap: 4px; }
   .sec { padding-top: var(--s7); }
   .benefits, .panel ul { grid-template-columns: 1fr; }
   .benefits li:nth-child(n+3) { padding-bottom: var(--s3); }

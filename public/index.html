@@ -69,15 +69,19 @@
     </div>
   </section>
 
-  <section class="band" aria-label="Measured numbers">
+  <section class="sec spec" aria-labelledby="spec-h">
     <div class="wrap">
-      <ul class="nums">
-        <li><strong class="fig">&lt; 1 s</strong><span>Static check of all your workflows</span></li>
-        <li><strong class="fig">~1 min</strong><span>Full proof per repo, in Docker</span></li>
-        <li><strong class="fig">0 lines</strong><span>Of your code sent to us</span></li>
-        <li><strong class="fig">0 changes</strong><span>Left in your repo after a run</span></li>
-      </ul>
+      <h2 id="spec-h">What a run is</h2>
+      <dl class="facts">
+        <div><dt>Languages</dt><dd>JS/TS · Python · Go*</dd></div>
+        <div><dt>Gates</dt><dd>Tests, linters, type checks, formatters and pre-commit hooks</dd></div>
+        <div><dt>Static check</dt><dd>Under 1 s for all your workflows</dd></div>
+        <div><dt>Full proof</dt><dd>About 1 min per repo, in Docker</dd></div>
+        <div><dt>Your code</dt><dd>Never leaves your machine</dd></div>
+        <div><dt>Your repo</dt><dd>Unchanged after a run</dd></div>
+      </dl>
       <p class="foot">Measured with the alpha on our 7 test repos. Large repos take longer.</p>
+      <p class="foot">* Go support ships in the next release.</p>
     </div>
   </section>
 
