@@ -228,3 +228,31 @@ describe("logo and favicon", () => {
     expect(existsSync("assets/logo/gatecanary-logo.webp")).toBe(true);
   });
 });
+
+// Search setup: one canonical URL per public page, listed in the sitemap.
+describe("search setup", () => {
+  const publicPages: [string, string][] = [
+    ["index", "https://gatecanary.dev/"],
+    ["about", "https://gatecanary.dev/about"],
+    ["privacy", "https://gatecanary.dev/privacy"],
+    ["contact", "https://gatecanary.dev/contact"],
+  ];
+  const sitemap = readFileSync("public/sitemap.xml", "utf8");
+  it.each(publicPages)("%s.html has its canonical URL and is in the sitemap", (f, url) => {
+    const html = readFileSync(`public/${f}.html`, "utf8");
+    expect(html.match(/rel="canonical"/g)).toHaveLength(1);
+    expect(html).toContain(`<link rel="canonical" href="${url}">`);
+    expect(sitemap).toContain(`<loc>${url}</loc>`);
+  });
+  it("lists only the public pages in the sitemap", () => {
+    expect(sitemap.match(/<loc>/g)).toHaveLength(publicPages.length);
+  });
+  it.each(pages.filter((f) => !publicPages.some(([p]) => `${p}.html` === f)))("%s has no canonical and stays noindex", (f) => {
+    const html = readFileSync(`public/${f}`, "utf8");
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).toContain('<meta name="robots" content="noindex">');
+  });
+  it("points robots.txt at the sitemap", () => {
+    expect(readFileSync("public/robots.txt", "utf8")).toContain("Sitemap: https://gatecanary.dev/sitemap.xml");
+  });
+});
