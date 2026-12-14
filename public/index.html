@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GateCanary: prove every CI gate can fail</title>
-<meta name="description" content="GateCanary plants one known bug per CI gate in a throwaway copy of your repo, runs each gate the way your CI does, and shows which gates really go red. Join the beta waitlist.">
+<title>GateCanary: a CI gate canary. Prove every gate can fail</title>
+<meta name="description" content="A gate canary for CI, not a canary release. GateCanary plants one known bug per CI gate in a throwaway copy of your repo and shows which gates go red.">
 <link rel="canonical" href="https://gatecanary.dev/">
 <link rel="icon" href="/favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -114,6 +114,7 @@
         </li>
       </ol>
       <p class="tools">Works with <span>Jest</span>, <span>Vitest</span>, <span>ESLint</span>, <span>Prettier</span>, <span>tsc</span>, <span>pytest</span>, <span>unittest</span>, <span>mypy</span>, <span>Pyright</span>, <span>Ruff</span>, <span>Black</span>, <span>go test</span>, <span>go vet</span>, <span>gofmt</span>, <span>golangci-lint</span>, <span>Maven</span> and <span>Gradle</span> in GitHub Actions.</p>
+      <p class="name-note"><strong>Why the name.</strong> Miners once took a canary underground. The bird showed bad air before the air hurt them. GateCanary gives each CI gate one small known bug first, before you trust the gate. That bug is the canary. GateCanary is not a canary release tool: it deploys nothing.</p>
     </div>
   </section>
 

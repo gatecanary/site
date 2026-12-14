@@ -220,6 +220,8 @@ input[type=email]:focus-visible { border-color: var(--accent); }
 .verdicts { display: grid; grid-template-columns: repeat(2, max-content); gap: var(--s1) var(--s3); margin-top: 12px; }
 .tools { margin-top: var(--s5); color: var(--muted); }
 .tools span { font-family: var(--mono); font-size: 14px; color: var(--fg); }
+.name-note { margin-top: var(--s5); max-width: 40rem; color: var(--muted); }
+.name-note strong { color: var(--fg); }
 
 /* Team beta panel */
 .panel { background: var(--panel); border: var(--b); border-radius: var(--r-card); padding: var(--s4); }

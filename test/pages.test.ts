@@ -106,6 +106,21 @@ describe("landing page copy", () => {
   it("has no inline styles or scripts (CSP)", () => {
     expect(html).not.toMatch(/<style|style=|<script/);
   });
+  it("says CI gate canary, not canary release, in the title and description", () => {
+    expect(html).toContain("<title>GateCanary: a CI gate canary. Prove every gate can fail</title>");
+    const desc = /<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? "";
+    expect(desc).toContain("gate canary for CI");
+    expect(desc).toContain("not a canary release");
+    expect(desc.length).toBeLessThanOrEqual(160);
+  });
+  it("explains the name under How it works", () => {
+    const note = /<p class="name-note">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
+    expect(note).toContain("<strong>Why the name.</strong>");
+    expect(note).toContain("Miners once took a canary underground.");
+    expect(note).toContain("not a canary release tool");
+    const pipe = html.indexOf('class="pipe"');
+    expect(html.indexOf('class="name-note"')).toBeGreaterThan(html.indexOf("</ol>", pipe));
+  });
 });
 
 describe("shared shell", () => {
@@ -149,6 +164,17 @@ describe("about page", () => {
     const main = /<main[\s\S]*?<\/main>/.exec(html)?.[0] ?? "";
     expect(main).not.toBe("");
     expect(main).not.toContain('class="btn"');
+  });
+  it("explains the name", () => {
+    expect(html).toContain("<h2>Why the name</h2>");
+    expect(html).toContain("GateCanary is not a canary release tool.");
+  });
+});
+
+describe("public copy", () => {
+  // "plant" stays allowed: it is our own verb.
+  it.each([...pages.map((f) => `public/${f}`), "src/confirm-page.ts", "src/email.ts"])("%s names no rival", (p) => {
+    expect(readFileSync(p, "utf8")).not.toMatch(/CanaryGate|GitHub Next/i);
   });
 });
 

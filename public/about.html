@@ -43,6 +43,10 @@
 <p>GateCanary checks that your CI can still say no. A test, lint or type check that stays green on broken code protects nothing, and nobody notices until a bug ships.</p>
 <p>GateCanary plants one known bug per gate in a throwaway copy of your repo, runs each gate the way your CI runs it, and reports which gates go red. Your code stays on your machine or in your CI.</p>
 <p>We build it for teams that own their CI and have no platform team. The Team beta adds weekly re-checks and an alert when a gate stops failing on bad code.</p>
+<h2>Why the name</h2>
+<p>Miners once took a canary into the mine. The bird reacted to bad air before the miners did, so they had time to get out.</p>
+<p>GateCanary works the same way for CI. Before you trust a CI gate, GateCanary gives it one small known bug. A gate that goes red on that bug is proven. A gate that stays green is a warning: real bugs can get through it too.</p>
+<p>The name is about CI gates only. GateCanary is not a canary release tool. It does not deploy code or route user traffic.</p>
 </main>
 
 <footer class="site-foot">
