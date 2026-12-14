@@ -59,10 +59,13 @@ describe("landing page copy", () => {
     expect(html).toContain('id="join"');
     expect(html).toContain("Free waitlist. No card. Members get early access.");
   });
-  it.each(["What a run is", "JS/TS · Python · Go", "Tests, linters, type checks, formatters and pre-commit hooks",
-    "Under 1 s for all your workflows", "About 1 min per repo, in Docker", "Never leaves your machine",
+  it.each(["What a run is", "JS/TS · Python · Go · Java", "Tests, linters, type checks, formatters and pre-commit hooks",
+    "Under 1 s for all your workflows", "Seconds to minutes per repo, in Docker", "Never leaves your machine",
     "Unchanged after a run"])("shows %s", (t) => {
     expect(html).toContain(t);
+  });
+  it("does not claim one minute per proof", () => {
+    expect(html).not.toContain("About 1 min");
   });
   it("has no spec sheet footnotes", () => {
     expect(html).not.toContain("Measured with the alpha on our 7 test repos");
@@ -84,7 +87,7 @@ describe("landing page copy", () => {
   });
   it("reads the tools line as a list to screen readers", () => {
     const line = /<p class="tools">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "";
-    expect(line.replace(/<[^>]+>/g, "")).toBe("Works with Jest, Vitest, ESLint, Prettier and tsc in GitHub Actions.");
+    expect(line.replace(/<[^>]+>/g, "")).toBe("Works with Jest, Vitest, ESLint, Prettier, tsc, pytest, unittest, mypy, Pyright, Ruff, Black, go test, go vet, gofmt, golangci-lint, Maven and Gradle in GitHub Actions.");
   });
   it("puts each miss reason in a .why span", () => {
     expect(html.match(/class="dim why"/g)).toHaveLength(3);
