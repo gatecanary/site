@@ -61,10 +61,10 @@
       <section class="term" aria-label="Example output">
         <div class="term-bar"><span><span class="dim" aria-hidden="true">$ </span>gatecanary prove</span> <span class="dim">Example output</span></div>
         <ol class="gates">
-          <li class="gate v-caught"><span class="v">CAUGHT</span> <span class="id">ci.yml#test</span> <span class="tool">jest</span> <span class="trace" aria-hidden="true"></span></li>
+          <li class="gate v-caught"><span class="v">CAUGHT</span> <span class="id">ci.yml#test</span> <span class="tool">pytest</span> <span class="trace" aria-hidden="true"></span></li>
           <li class="gate v-missed"><span class="v">MISSED</span> <span class="id">ci.yml#lint</span> <span class="tool">eslint</span> <span class="trace" aria-hidden="true"></span> <span class="dim why">ESLint warnings never fail the step</span></li>
-          <li class="gate v-masked"><span class="v">MASKED</span> <span class="id">ci.yml#types</span> <span class="tool">tsc</span> <span class="trace" aria-hidden="true"></span> <span class="dim why">|| true hides the exit code</span></li>
-          <li class="gate v-blind"><span class="v">BLIND</span> <span class="id">ci.yml#format</span> <span class="tool">prettier</span> <span class="trace" aria-hidden="true"></span> <span class="dim why">Checks docs/ only, never the planted file</span></li>
+          <li class="gate v-masked"><span class="v">MASKED</span> <span class="id">ci.yml#vet</span> <span class="tool">go-vet</span> <span class="trace" aria-hidden="true"></span> <span class="dim why">|| true hides the exit code</span></li>
+          <li class="gate v-blind"><span class="v">BLIND</span> <span class="id">ci.yml#build</span> <span class="tool">maven</span> <span class="trace" aria-hidden="true"></span> <span class="dim why">-DskipTests: the tests never run</span></li>
         </ol>
         <p class="total">1 of 4 gates can fail</p>
       </section>
