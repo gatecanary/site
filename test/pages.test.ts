@@ -118,8 +118,10 @@ describe("landing page copy", () => {
     expect(note).toContain("<strong>Why the name.</strong>");
     expect(note).toContain("Miners once took a canary underground.");
     expect(note).toContain("not a canary release tool");
-    const pipe = html.indexOf('class="pipe"');
-    expect(html.indexOf('class="name-note"')).toBeGreaterThan(html.indexOf("</ol>", pipe));
+    const how = /<section class="sec" id="how"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+    const tools = how.indexOf('class="tools"');
+    expect(tools).toBeGreaterThan(-1);
+    expect(how.indexOf('class="name-note"')).toBeGreaterThan(tools);
   });
 });
 
