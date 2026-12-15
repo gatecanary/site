@@ -59,9 +59,10 @@ describe("landing page copy", () => {
     expect(html).toContain('id="join"');
     expect(html).toContain("Free waitlist. No card. Members get early access.");
   });
-  it.each(["What a run is", "JS/TS · Python · Go · Java", "Tests, linters, type checks, formatters and pre-commit hooks",
-    "Under 1 s for all your workflows", "Seconds to minutes per repo, in Docker", "Never leaves your machine",
-    "Unchanged after a run"])("shows %s", (t) => {
+  it.each(["What you get", "JS/TS · Python · Go · Java", "Tests, linters, type checks, formatters and pre-commit hooks",
+    "Under 1 s for all your workflows", "Seconds to minutes per repo, in Docker", "Never leaves your machine or your CI",
+    "Unchanged after a run", "CLI · GitHub Action · AI agent skill (Claude Code, Codex, Cursor)",
+    "Flagged UNSTABLE, never counted as proven", "Signed with cosign, one SBOM per archive"])("shows %s", (t) => {
     expect(html).toContain(t);
   });
   it("does not claim one minute per proof", () => {
@@ -75,8 +76,8 @@ describe("landing page copy", () => {
   });
   it("lists the run facts in a description list", () => {
     const dl = /<dl class="facts">[\s\S]*?<\/dl>/.exec(html)?.[0] ?? "";
-    expect(dl.match(/<dt>/g)).toHaveLength(6);
-    expect(dl.match(/<dd>/g)).toHaveLength(6);
+    expect(dl.match(/<dt>/g)).toHaveLength(9);
+    expect(dl.match(/<dd>/g)).toHaveLength(9);
   });
   it("keeps the waitlist form markup the function expects", () => {
     expect(html).toContain('<form class="signup" id="join" method="post" action="/api/waitlist">');
